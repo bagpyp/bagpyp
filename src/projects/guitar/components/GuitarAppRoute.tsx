@@ -13,7 +13,7 @@ const GuitarWorkbench = dynamic(() => import('./GuitarWorkbench'), { ssr: false 
 
 interface GuitarAppRouteProps {
   section: GuitarWorkbenchSection;
-  triadsView: TriadsViewMode;
+  triadsView?: TriadsViewMode;
   boxFamily: BoxScaleFamily;
 }
 
@@ -21,7 +21,7 @@ const BASE_PATH = '/projects/guitar';
 
 /**
  * Map a workbench location to its canonical URL.
- *   triads -> /projects/guitar/triads/bykey | .../byvoicing
+ *   triads -> /projects/guitar/triads/bykey | .../byvoicing | .../all
  *   boxes  -> /projects/guitar/boxes/pentatonic | .../major
  */
 export function hrefForLocation(loc: GuitarWorkbenchLocation): string {

@@ -27,7 +27,12 @@ const nextConfig = {
 			},
 			{
 				source: "/projects/guitar",
-				destination: "/projects/guitar/boxes",
+				destination: "/projects/guitar/boxes/pentatonic",
+				permanent: true
+			},
+			{
+				source: "/projects/guitar/triads",
+				destination: "/projects/guitar/triads/bykey",
 				permanent: true
 			}
 		];

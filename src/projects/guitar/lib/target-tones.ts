@@ -1,4 +1,6 @@
 import { getPitchClass } from './box-shapes';
+import { getMajorScaleNotes, MAJOR_MODE_DEFINITIONS } from './major-scale-runs';
+import { CHORD_FORMULA_CATALOG } from './theory-catalog';
 
 export type TargetToneId =
   | 'flatSecond'
@@ -319,22 +321,61 @@ export function getHexatonicModeTonalCenter(
   return getHexatonicModeOption(modeId)?.tonalCenter ?? 'minor';
 }
 
+const MODE_INDEX_BY_ID: Record<Exclude<HexatonicModeId, 'off'>, number> = {
+  ionian: 0,
+  dorian: 1,
+  phrygian: 2,
+  lydian: 3,
+  mixolydian: 4,
+  aeolian: 5,
+  locrian: 6,
+};
+
+export function getRelativeHeptatonicMode(modeId: HexatonicModeId, majorCenterKey: string) {
+  if (modeId === 'off') {
+    return null;
+  }
+
+  const modeIndex = MODE_INDEX_BY_ID[modeId];
+  const mode = MAJOR_MODE_DEFINITIONS[modeIndex];
+  const rootName = getMajorScaleNotes(majorCenterKey)[modeIndex];
+  const rootPitchClass = getPitchClass(rootName);
+  return {
+    rootName,
+    pitchClasses: mode.intervals.map((interval) => (rootPitchClass + interval) % 12),
+    degreeLabels: mode.degreeLabels,
+    family: mode.family,
+  };
+}
+
+export function getPentatonicArpeggio(
+  modeId: HexatonicModeId,
+  tonalCenter: TonalCenterMode,
+  majorCenterKey: string,
+  minorCenterKey: string
+): { rootName: string; pitchClasses: [number, number, number]; chordName: string } {
+  const mode = getRelativeHeptatonicMode(modeId, majorCenterKey);
+  const rootName = mode?.rootName ?? (tonalCenter === 'major' ? majorCenterKey : minorCenterKey);
+  const family = mode?.family ?? tonalCenter;
+  const formula = CHORD_FORMULA_CATALOG[family === 'diminished' ? 'dim' : family];
+  const rootPitchClass = getPitchClass(rootName);
+  const [, third, fifth] = formula.intervals;
+
+  return {
+    rootName,
+    pitchClasses: [rootPitchClass, (rootPitchClass + third) % 12, (rootPitchClass + fifth) % 12],
+    chordName: `${rootName}${formula.symbol}`,
+  };
+}
+
 export function getModeLockedSingleTargetToneIds(
   hexatonicMode: HexatonicModeId,
   majorCenterKey: string,
-  minorCenterKey: string
+  minorCenterKey: string,
+  relativeMode = false
 ): Set<SingleTargetToneId> {
-  if (hexatonicMode === 'off') {
-    return new Set<SingleTargetToneId>();
-  }
-
-  const modeOption = getHexatonicModeOption(hexatonicMode);
-  if (!modeOption) {
-    return new Set<SingleTargetToneId>();
-  }
-
   const modePitchClasses = new Set<number>(
-    modeOption.toneIds.map((toneId) => getTargetTonePitchClass(
+    getModeTargetToneIds(hexatonicMode, relativeMode).map((toneId) => getTargetTonePitchClass(
       TARGET_TONE_BY_ID[toneId],
       majorCenterKey,
       minorCenterKey
@@ -350,14 +391,22 @@ export function getModeLockedSingleTargetToneIds(
   );
 }
 
+function getModeTargetToneIds(hexatonicMode: HexatonicModeId, relativeMode: boolean): readonly TargetToneId[] {
+  // All relative modes share the parent major's two notes outside the pentatonic scale.
+  const targetMode = relativeMode && hexatonicMode !== 'off' ? 'ionian' : hexatonicMode;
+  return getHexatonicModeOption(targetMode)?.toneIds ?? [];
+}
+
 export function getVisibleTargetTones(
   singleTargetToneState: Record<SingleTargetToneId, boolean>,
   hexatonicMode: HexatonicModeId,
   tonalCenter: TonalCenterMode,
   majorCenterKey: string,
-  minorCenterKey: string
+  minorCenterKey: string,
+  { relativeMode = false, intervalRootPitchClass }: { relativeMode?: boolean; intervalRootPitchClass?: number } = {}
 ): VisibleTargetTone[] {
-  const tonalCenterPitchClass = getPitchClass(tonalCenter === 'major' ? majorCenterKey : minorCenterKey);
+  const tonalCenterPitchClass = intervalRootPitchClass
+    ?? getPitchClass(tonalCenter === 'major' ? majorCenterKey : minorCenterKey);
   const byPitchClass = new Map<number, VisibleTargetTone>();
 
   const ensureEntry = (pitchClass: number): VisibleTargetTone => {
@@ -379,22 +428,19 @@ export function getVisibleTargetTones(
     return created;
   };
 
-  const modeOption = getHexatonicModeOption(hexatonicMode);
-  if (modeOption) {
-    modeOption.toneIds.forEach((toneId) => {
-      const config = TARGET_TONE_BY_ID[toneId];
-      const pitchClass = getTargetTonePitchClass(config, majorCenterKey, minorCenterKey);
-      const entry = ensureEntry(pitchClass);
-      if (!entry.toneIds.includes(toneId)) {
-        entry.toneIds.push(toneId);
-      }
-      entry.fromMode = true;
-      entry.preferFlatName = entry.preferFlatName || config.preferFlatName;
-      if (!entry.fromSingle) {
-        entry.palette = HEXATONIC_MODE_RING_PALETTE;
-      }
-    });
-  }
+  getModeTargetToneIds(hexatonicMode, relativeMode).forEach((toneId) => {
+    const config = TARGET_TONE_BY_ID[toneId];
+    const pitchClass = getTargetTonePitchClass(config, majorCenterKey, minorCenterKey);
+    const entry = ensureEntry(pitchClass);
+    if (!entry.toneIds.includes(toneId)) {
+      entry.toneIds.push(toneId);
+    }
+    entry.fromMode = true;
+    entry.preferFlatName = entry.preferFlatName || config.preferFlatName;
+    if (!entry.fromSingle) {
+      entry.palette = HEXATONIC_MODE_RING_PALETTE;
+    }
+  });
 
   SINGLE_TARGET_TONE_CONFIGS.forEach((config) => {
     if (!singleTargetToneState[config.id]) {

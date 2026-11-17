@@ -19,9 +19,10 @@ jest.mock('@/components/MajorScaleRunExplorer', () => ({
 jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/PracticeProgressionsPanel', () => ({ __esModule: true, default: () => null }));
 
-it('switches between routes, five complete pentatonic-aligned boxes, and seven modal boxes', () => {
-  render(<BoxShapes selectedMajorKey="E" onSelectedMajorKeyChange={jest.fn()} scaleFamily="major" />);
-  expect(screen.getByTestId('routes')).toBeInTheDocument();
+it('starts with seven modal boxes and can switch to five boxes or routes', () => {
+  render(<BoxShapes selectedMajorKey="G" onSelectedMajorKeyChange={jest.fn()} scaleFamily="major" />);
+  expect(screen.getAllByTestId('box')).toHaveLength(7);
+  expect(screen.getByRole('heading', { name: 'G Major System - 7 Modal Box Shapes' })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: '5 Boxes' }));
   expect(screen.queryByTestId('routes')).not.toBeInTheDocument();

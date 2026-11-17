@@ -3,11 +3,13 @@
 import React from 'react';
 import { getNoteColor } from '../lib/note-colors';
 import { DIMENSIONS } from '../lib/fretboard-dimensions';
+import { nameToPc } from '../lib/core';
 
 const CIRCLE_OF_FIFTHS_KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'] as const;
 
 interface CircleOfFifthsSelectorProps {
   selectedKey: string;
+  rootPitchClass?: number;
   onSelectKey: (key: string) => void;
   getAuxLabel?: (key: string) => string | null;
   showSettingsButton?: boolean;
@@ -20,6 +22,7 @@ interface CircleOfFifthsSelectorProps {
 
 export default function CircleOfFifthsSelector({
   selectedKey,
+  rootPitchClass,
   onSelectKey,
   getAuxLabel,
   showSettingsButton = false,
@@ -52,11 +55,12 @@ export default function CircleOfFifthsSelector({
         const y = 50;
         const colorData = getNoteColor(key);
         const isSelected = key === selectedKey;
+        const hasRootHalo = rootPitchClass === undefined ? isSelected : nameToPc(key) === rootPitchClass;
         const auxLabel = getAuxLabel?.(key);
 
         return (
           <g key={key}>
-            {isSelected && (
+            {hasRootHalo && (
               <g pointerEvents="none">
                 <circle
                   cx={x}
@@ -111,6 +115,8 @@ export default function CircleOfFifthsSelector({
               cy={y}
               r={radius}
               fill={colorData.bg}
+              stroke={isSelected && !hasRootHalo ? '#e2e8f0' : undefined}
+              strokeWidth={isSelected && !hasRootHalo ? 2 : undefined}
               style={{ cursor: 'pointer' }}
               onClick={() => onSelectKey(key)}
             />

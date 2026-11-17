@@ -3,6 +3,7 @@
 import React from 'react';
 import type { TriadVoicing, NeighborNote } from '../lib/triads';
 import { getNoteColor } from '../lib/note-colors';
+import { DEFAULT_TRIAD_SETTINGS, getTriadIntervalLabel } from '../lib/triad-settings';
 import {
   calculateFretYPositions,
   getFretPosition,
@@ -15,6 +16,7 @@ interface CompactHorizontalFretboardProps {
   triadPcs: [number, number, number];
   fretRange: { start: number; end: number };
   neighbors?: NeighborNote[];
+  showIntervalLabels?: boolean;
 }
 
 const STRING_SPACING = 11;
@@ -37,6 +39,7 @@ export default function CompactHorizontalFretboard({
   triadPcs,
   fretRange,
   neighbors = [],
+  showIntervalLabels = DEFAULT_TRIAD_SETTINGS.showIntervalLabels,
 }: CompactHorizontalFretboardProps) {
   const startFret = fretRange.start;
   const endFret = fretRange.end;
@@ -181,7 +184,7 @@ export default function CompactHorizontalFretboard({
               textAnchor="middle"
               fontFamily="ui-sans-serif, system-ui, sans-serif"
             >
-              {n.noteName}
+              {showIntervalLabels ? getTriadIntervalLabel(n.pc, triadPcs[0]) ?? n.noteName : n.noteName}
             </text>
           </g>
         );
@@ -224,7 +227,7 @@ export default function CompactHorizontalFretboard({
               textAnchor="middle"
               fontFamily="ui-sans-serif, system-ui, sans-serif"
             >
-              {noteName}
+              {showIntervalLabels ? getTriadIntervalLabel(pc, triadPcs[0]) ?? noteName : noteName}
             </text>
           </g>
         );

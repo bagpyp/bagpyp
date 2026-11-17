@@ -12,7 +12,7 @@ type Props = { boxFamily: BoxScaleFamily };
 
 const BoxesFamilyPage = ({ boxFamily }: Props) => (
 	<Layout title="Guitar Box Shapes | Bagpyp">
-		<GuitarAppRoute section="boxes" triadsView="by-voicing" boxFamily={boxFamily} />
+		<GuitarAppRoute section="boxes" boxFamily={boxFamily} />
 	</Layout>
 );
 

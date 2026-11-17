@@ -3,7 +3,7 @@ import GuitarAppRoute from "../../../../projects/guitar/components/GuitarAppRout
 
 const NotesIndexPage = () => (
 	<Layout title="Guitar Notes | Bagpyp">
-		<GuitarAppRoute section="notes" triadsView="by-voicing" boxFamily="pentatonic" />
+		<GuitarAppRoute section="notes" boxFamily="pentatonic" />
 	</Layout>
 );
 

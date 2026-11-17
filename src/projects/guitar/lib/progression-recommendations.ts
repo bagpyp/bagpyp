@@ -10,6 +10,7 @@ export interface ProgressionRecommendationContext {
   minorCenterKey: string;
   hexatonicMode: HexatonicModeId;
   visibleTargetIntervals: number[];
+  scaleIntervals?: number[];
 }
 
 interface ProgressionTemplate {
@@ -808,7 +809,7 @@ function getRankedTemplateIds(
 ): string[] {
   const tonalRootPitchClass = getPitchClass(tonalKey);
   const profileIntervalSet = new Set<number>([
-    ...getBaselineIntervals(context.scaleFamily, context.tonalCenterMode),
+    ...(context.scaleIntervals ?? getBaselineIntervals(context.scaleFamily, context.tonalCenterMode)),
     ...context.visibleTargetIntervals,
   ]);
   const targetIntervalSet = new Set<number>(context.visibleTargetIntervals);

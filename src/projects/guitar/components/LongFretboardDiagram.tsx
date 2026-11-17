@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import type { TriadVoicing } from '../lib/triads';
+import type { NeighborNote, TriadVoicing } from '../lib/triads';
 import { computeNeighborNotes } from '../lib/triads';
 import { calculateFretYPositions, getNoteYPosition, getStringThickness, getNoteAtPosition, getOctaveAtPosition } from '../lib/fretboard-physics';
 import { getNoteColor, getNoteColorWithOctave, getAllNoteColorsInCircleOfFifths } from '../lib/note-colors';
 import { playNote, playChord, stopAllSounds, resumeAudioContext } from '../lib/sound';
 import { DIMENSIONS, calculateAllStringYPositions } from '../lib/fretboard-dimensions';
-import { DEFAULT_TRIAD_SETTINGS, getInversionSymbol } from '../lib/triad-settings';
+import { DEFAULT_TRIAD_SETTINGS, getInversionSymbol, getTriadIntervalLabel } from '../lib/triad-settings';
 import type { TriadSettings } from '../lib/triad-settings';
 
 interface LongFretboardDiagramProps {
@@ -319,7 +319,7 @@ export default function LongFretboardDiagram({
           {settings.showNeighborhoods && (() => {
             // Collect neighbors across all positions, deduped by string+fret
             const seen = new Set<string>();
-            const neighborDots: { globalStringIdx: number; fret: number; noteName: string }[] = [];
+            const neighborDots: NeighborNote[] = [];
             voicings.forEach(voicing => {
               computeNeighborNotes(voicing, triadPcs, selectedKey).forEach(n => {
                 const k = `${n.globalStringIdx}-${n.fret}`;
@@ -349,7 +349,7 @@ export default function LongFretboardDiagram({
                         textAnchor="middle"
                         dominantBaseline="middle"
                       >
-                        {n.noteName}
+                        {settings.showIntervalLabels ? getTriadIntervalLabel(n.pc, triadPcs[0]) ?? n.noteName : n.noteName}
                       </text>
                     </g>
                   );
@@ -523,7 +523,7 @@ export default function LongFretboardDiagram({
                         dominantBaseline="middle"
                         pointerEvents="none"
                       >
-                        {noteName}
+                        {settings.showIntervalLabels ? getTriadIntervalLabel(notePc, triadPcs[0]) ?? noteName : noteName}
                       </text>
                     </g>
                   );

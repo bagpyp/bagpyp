@@ -10,6 +10,8 @@ import {
   getHexatonicModeDisplayLabel,
   getHexatonicModeTonalCenter,
   getModeLockedSingleTargetToneIds,
+  getPentatonicArpeggio,
+  getRelativeHeptatonicMode,
   getTargetToneToggleLabel,
   getTargetTonePitchClass,
   getVisibleTargetTones,
@@ -149,5 +151,58 @@ describe('guitar target tones', () => {
     expect(fromMode.map((tone) => tone.pitchClass)).toEqual(fromSingles.map((tone) => tone.pitchClass));
     expect(fromMode.map((tone) => tone.intervalFromTonalCenter)).toEqual([5, 10]);
     expect(fromSingles.map((tone) => tone.intervalFromTonalCenter)).toEqual([5, 10]);
+  });
+
+  it.each([
+    ['ionian', 'G', ['G', 'B', 'D']],
+    ['dorian', 'Am', ['A', 'C', 'E']],
+    ['phrygian', 'Bm', ['B', 'D', 'F#']],
+    ['lydian', 'C', ['C', 'E', 'G']],
+    ['mixolydian', 'D', ['D', 'F#', 'A']],
+    ['aeolian', 'Em', ['E', 'G', 'B']],
+    ['locrian', 'F#dim', ['F#', 'A', 'C']],
+  ] as const)('gets the relative %s arpeggio from the G major system', (mode, chordName, notes) => {
+    expect(getPentatonicArpeggio(mode, 'minor', 'G', 'E')).toEqual({
+      rootName: notes[0],
+      chordName,
+      pitchClasses: notes.map(getPitchClass),
+    });
+  });
+
+  it('gets the arpeggio from the selected tonal center with mode off', () => {
+    expect(getPentatonicArpeggio('off', 'minor', 'G', 'E').pitchClasses).toEqual(['E', 'G', 'B'].map(getPitchClass));
+    expect(getPentatonicArpeggio('off', 'major', 'G', 'E').pitchClasses).toEqual(['G', 'B', 'D'].map(getPitchClass));
+    expect(getRelativeHeptatonicMode('off', 'G')).toBeNull();
+  });
+
+  it('preserves diatonic spelling and degree labels for the relative modes', () => {
+    expect(getRelativeHeptatonicMode('locrian', 'F#')).toMatchObject({
+      rootName: 'E#',
+      pitchClasses: ['E#', 'F#', 'G#', 'A#', 'B', 'C#', 'D#'].map(getPitchClass),
+      degreeLabels: ['1', 'b2', 'b3', '4', 'b5', 'b6', 'b7'],
+    });
+  });
+
+  it('completes E minor pentatonic with C and F# for relative A Dorian', () => {
+    const arpeggio = getPentatonicArpeggio('dorian', 'minor', 'G', 'E');
+    const targets = getVisibleTargetTones(DEFAULT_SINGLE_TARGET_TONE_STATE, 'dorian', 'minor', 'G', 'E', {
+      relativeMode: true,
+      intervalRootPitchClass: arpeggio.pitchClasses[0],
+    });
+    expect(targets.map((tone) => [tone.pitchClass, tone.intervalFromTonalCenter])).toEqual([
+      [getPitchClass('C'), 3],
+      [getPitchClass('F#'), 9],
+    ]);
+    expect([...getModeLockedSingleTargetToneIds('dorian', 'G', 'E', true)].sort()).toEqual(['flatSix', 'majorSecond']);
+  });
+
+  it.each([
+    ['ionian', 'major'],
+    ['aeolian', 'minor'],
+  ] as const)('keeps the %s target pitches when following the mode', (mode, tonalCenter) => {
+    const targets = getVisibleTargetTones(DEFAULT_SINGLE_TARGET_TONE_STATE, mode, tonalCenter, 'G', 'E', {
+      relativeMode: true,
+    });
+    expect(targets).toEqual(getVisibleTargetTones(DEFAULT_SINGLE_TARGET_TONE_STATE, mode, tonalCenter, 'G', 'E'));
   });
 });

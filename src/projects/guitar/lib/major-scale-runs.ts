@@ -130,7 +130,7 @@ function rotate<T>(values: readonly T[], start: number): T[] {
   return values.map((_, index) => values[(start + index) % values.length]);
 }
 
-function getMajorScaleNotes(parentKey: string): readonly string[] {
+export function getMajorScaleNotes(parentKey: string): readonly string[] {
   const normalized = normalizeMajorKeyName(parentKey);
   return MAJOR_SCALE_SPELLINGS[normalized] ?? MAJOR_SCALE_SPELLINGS.C;
 }

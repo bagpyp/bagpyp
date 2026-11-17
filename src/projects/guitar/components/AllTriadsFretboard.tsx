@@ -10,6 +10,7 @@ import {
 } from '../lib/fretboard-physics';
 import { getNoteColor, getNoteColorWithOctave } from '../lib/note-colors';
 import { DIMENSIONS, calculateAllStringYPositions } from '../lib/fretboard-dimensions';
+import { getTriadIntervalLabel } from '../lib/triad-settings';
 import type { TriadSettings } from '../lib/triad-settings';
 
 const STRING_MIDI = [40, 45, 50, 55, 59, 64];
@@ -328,7 +329,7 @@ export default function AllTriadsFretboard({
                 textAnchor="middle"
                 dominantBaseline="middle"
               >
-                {d.noteName}
+                {settings.showIntervalLabels ? getTriadIntervalLabel(d.pc, rootPc) ?? d.noteName : d.noteName}
               </text>
             </g>
           );

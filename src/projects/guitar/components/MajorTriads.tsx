@@ -12,7 +12,7 @@ import type { ChordData } from '../lib/chords';
 import { buildChord } from '../lib/chord-types';
 import { nameToPc } from '../lib';
 import type { NoteName } from '../lib/types';
-import { DEFAULT_TRIAD_SETTINGS, getChordTypeLabels } from '../lib/triad-settings';
+import { DEFAULT_TRIAD_SETTINGS, getChordTypeLabels, getTriadIntervalLabel } from '../lib/triad-settings';
 import type { TriadSettings, TriadChordType } from '../lib/triad-settings';
 import { playChord, resumeAudioContext } from '../lib/sound';
 
@@ -73,16 +73,14 @@ const STRING_GROUP_LABELS = [
 ];
 
 const SHELL_CHORD_TYPES: TriadChordType[] = ['7', 'min7', 'maj7'];
-const INTERVAL_LABELS_BY_SEMITONES: Record<number, string> = {
-  0: '1',
-  3: '♭3',
-  4: '3',
-  6: '♭5',
-  7: '5',
-  8: '#5',
-  10: '♭7',
-  11: '7',
-};
+const DISPLAY_TOGGLES = [
+  ['showChromaticNotes', 'Chromatic notes'],
+  ['showOctaveColors', 'Octave brightness'],
+  ['showRootHalos', 'Root halos'],
+  ['showNeighborhoods', 'Neighborhoods'],
+  ['showIntervalLabels', 'Show interval labels'],
+  ['enableHoverSound', 'Hover sound'],
+] as const;
 
 export type TriadsViewMode = 'by-key' | 'by-voicing' | 'all';
 
@@ -102,7 +100,7 @@ export default function MajorTriads({
   const [settings, setSettings] = useState<TriadSettings>(DEFAULT_TRIAD_SETTINGS);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const [internalViewMode, setInternalViewMode] = useState<TriadsViewMode>(controlledViewMode ?? 'by-voicing');
+  const [internalViewMode, setInternalViewMode] = useState<TriadsViewMode>(controlledViewMode ?? 'by-key');
   const viewMode = controlledViewMode ?? internalViewMode;
   const setViewMode = (next: TriadsViewMode) => {
     setInternalViewMode(next);
@@ -148,9 +146,7 @@ export default function MajorTriads({
       return null;
     }
 
-    const rootPc = displayedChordPitchClasses[0];
-    const interval = (notePc - rootPc + 12) % 12;
-    return INTERVAL_LABELS_BY_SEMITONES[interval] ?? null;
+    return getTriadIntervalLabel(notePc, displayedChordPitchClasses[0]) ?? null;
   };
 
   // Play a triad position
@@ -621,9 +617,8 @@ export default function MajorTriads({
         </div>
       </div>
 
-      {/* Circle of Fifths Visual Selector with Settings Icon */}
-      {viewMode === 'by-key' && (
       <div className="w-full max-w-[970px] mx-auto relative">
+        {viewMode === 'by-key' ? (
           <div className="overflow-x-auto">
             <CircleOfFifthsSelector
               selectedKey={selectedKey}
@@ -631,187 +626,91 @@ export default function MajorTriads({
               getAuxLabel={getIntervalLabel}
               showSettingsButton
               isSettingsOpen={isSettingsOpen}
-              onSettingsToggle={() => setIsSettingsOpen(!isSettingsOpen)}
+              onSettingsToggle={() => setIsSettingsOpen((current) => !current)}
             />
           </div>
+        ) : (
+          <div className="flex justify-end px-2">
+            <button
+              type="button"
+              aria-expanded={isSettingsOpen}
+              onClick={() => setIsSettingsOpen((current) => !current)}
+              className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              Settings
+            </button>
+          </div>
+        )}
 
-          {/* Settings Panel Dropdown - Opens to the left */}
-          {isSettingsOpen && (
-            <div className="absolute top-24 right-0 max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-y-auto bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50">
-              <div className="space-2">
-                {/* Toggles */}
-                <div className="px-3">
-                  {/* Show Chromatic Notes */}
-                  <div
-                    onClick={() => setSettings({ ...settings, showChromaticNotes: !settings.showChromaticNotes })}
-                    className="flex items-center gap-3 cursor-pointer py-2 min-h-[40px]"
+        {isSettingsOpen && (
+          <div className={`absolute right-0 max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-y-auto bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50 ${viewMode === 'by-key' ? 'top-24' : 'top-full'}`}>
+            <div className="space-y-2">
+              <div className="px-3">
+                {DISPLAY_TOGGLES.filter(([setting]) =>
+                  viewMode === 'by-key' || setting === 'showIntervalLabels'
+                  || (viewMode === 'by-voicing' && setting === 'showNeighborhoods')
+                ).map(([setting, label]) => (
+                  <button
+                    key={setting}
+                    type="button"
+                    role="switch"
+                    aria-checked={settings[setting]}
+                    onClick={() => setSettings((current) => ({ ...current, [setting]: !current[setting] }))}
+                    className="flex w-full items-center gap-3 py-2 min-h-[40px]"
                   >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: settings.showChromaticNotes ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: settings.showChromaticNotes ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease'
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Chromatic notes
-                    </span>
-                  </div>
-
-                  {/* Show Octave Colors */}
-                  <div
-                    onClick={() => setSettings({ ...settings, showOctaveColors: !settings.showOctaveColors })}
-                    className="flex items-center gap-3 cursor-pointer py-2 min-h-[40px]"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: settings.showOctaveColors ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: settings.showOctaveColors ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease'
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Octave brightness
-                    </span>
-                  </div>
-
-                  {/* Show Root Halos */}
-                  <div
-                    onClick={() => setSettings({ ...settings, showRootHalos: !settings.showRootHalos })}
-                    className="flex items-center gap-3 cursor-pointer py-2 min-h-[40px]"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: settings.showRootHalos ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: settings.showRootHalos ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease'
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Root halos
-                    </span>
-                  </div>
-
-                  {/* Show Neighborhoods */}
-                  <div
-                    onClick={() => setSettings({ ...settings, showNeighborhoods: !settings.showNeighborhoods })}
-                    className="flex items-center gap-3 cursor-pointer py-2 min-h-[40px]"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: settings.showNeighborhoods ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: settings.showNeighborhoods ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease'
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Neighborhoods
-                    </span>
-                  </div>
-
-                  {/* Enable Hover Sound */}
-                  <div
-                    onClick={() => setSettings({ ...settings, enableHoverSound: !settings.enableHoverSound })}
-                    className="flex items-center gap-3 cursor-pointer py-2 min-h-[40px]"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: settings.enableHoverSound ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: settings.enableHoverSound ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease'
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Hover sound
-                    </span>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-200 dark:border-slate-700 my-2" />
-
-                {/* Inversion Notation */}
-                <div className="space-y-1 p-2">
-                  <label className="text-[10px] font-medium text-slate-500 dark:text-slate-500 uppercase">
-                    Notation
-                  </label>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setSettings({ ...settings, inversionNotation: 'symbols' })}
-                      className="flex-1 px-2 py-1.5 text-xs rounded transition-colors font-medium"
-                      style={{
-                        backgroundColor: settings.inversionNotation === 'symbols' ? '#34C759' : '#E5E7EB',
-                        color: settings.inversionNotation === 'symbols' ? '#FFFFFF' : '#4B5563'
-                      }}
+                    <span
+                      aria-hidden="true"
+                      className="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+                      style={{ backgroundColor: settings[setting] ? '#34C759' : '#E5E7EB' }}
                     >
-                      △¹²
-                    </button>
-                    <button
-                      onClick={() => setSettings({ ...settings, inversionNotation: 'figured-bass' })}
-                      className="flex-1 px-2 py-1.5 text-xs rounded transition-colors font-medium"
-                      style={{
-                        backgroundColor: settings.inversionNotation === 'figured-bass' ? '#34C759' : '#E5E7EB',
-                        color: settings.inversionNotation === 'figured-bass' ? '#FFFFFF' : '#4B5563'
-                      }}
-                    >
-                      ⁶₄
-                    </button>
-                  </div>
-                </div>
+                      <span
+                        className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform"
+                        style={{ transform: settings[setting] ? 'translateX(16px)' : 'translateX(0)' }}
+                      />
+                    </span>
+                    <span className="text-xs text-slate-700 dark:text-slate-300">{label}</span>
+                  </button>
+                ))}
               </div>
+
+              {viewMode === 'by-key' && (
+                <>
+                  <div className="border-t border-slate-200 dark:border-slate-700 my-2" />
+
+                  {/* Inversion Notation */}
+                  <div className="space-y-1 p-2">
+                    <label className="text-[10px] font-medium text-slate-500 dark:text-slate-500 uppercase">
+                      Notation
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => setSettings({ ...settings, inversionNotation: 'symbols' })}
+                        className="flex-1 px-2 py-1.5 text-xs rounded transition-colors font-medium"
+                        style={{
+                          backgroundColor: settings.inversionNotation === 'symbols' ? '#34C759' : '#E5E7EB',
+                          color: settings.inversionNotation === 'symbols' ? '#FFFFFF' : '#4B5563'
+                        }}
+                      >
+                        △¹²
+                      </button>
+                      <button
+                        onClick={() => setSettings({ ...settings, inversionNotation: 'figured-bass' })}
+                        className="flex-1 px-2 py-1.5 text-xs rounded transition-colors font-medium"
+                        style={{
+                          backgroundColor: settings.inversionNotation === 'figured-bass' ? '#34C759' : '#E5E7EB',
+                          color: settings.inversionNotation === 'figured-bass' ? '#FFFFFF' : '#4B5563'
+                        }}
+                      >
+                        ⁶₄
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
-          )}
+          </div>
+        )}
       </div>
-      )}
 
       {/* Triads display - stacked vertically (By Key mode) */}
       {viewMode === 'by-key' && triadsData && (
@@ -871,6 +770,7 @@ export default function MajorTriads({
             position={selectedVoicingSlot.position}
             chordType="major"
             showNeighborhoods={settings.showNeighborhoods}
+            showIntervalLabels={settings.showIntervalLabels}
           />
         </div>
       )}

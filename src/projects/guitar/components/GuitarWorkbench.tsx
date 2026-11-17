@@ -32,9 +32,10 @@ export default function GuitarWorkbench({
   onNavigate,
 }: GuitarWorkbenchProps) {
   const [section, setSection] = useState<GuitarWorkbenchSection>(initialSection);
-  const [triadsView, setTriadsView] = useState<TriadsViewMode>(triadsViewProp ?? 'by-voicing');
+  const [triadsView, setTriadsView] = useState<TriadsViewMode>(triadsViewProp ?? 'by-key');
   const [boxFamily, setBoxFamily] = useState<BoxScaleFamily>(boxFamilyProp ?? 'pentatonic');
-  const [selectedMajorKey, setSelectedMajorKey] = useState<string>('E');
+  const [boxKey, setBoxKey] = useState('G');
+  const [triadsKey, setTriadsKey] = useState('C');
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   // Keep local state in sync when the host drives navigation (e.g. browser back).
@@ -99,8 +100,12 @@ export default function GuitarWorkbench({
     }
   }, []);
 
-  const handleMajorKeyChange = useCallback((nextKey: string) => {
-    setSelectedMajorKey(normalizeMajorKeyName(nextKey));
+  const handleBoxKeyChange = useCallback((nextKey: string) => {
+    setBoxKey(normalizeMajorKeyName(nextKey));
+  }, []);
+
+  const handleTriadsKeyChange = useCallback((nextKey: string) => {
+    setTriadsKey(normalizeMajorKeyName(nextKey));
   }, []);
 
   useEffect(() => {
@@ -173,8 +178,8 @@ export default function GuitarWorkbench({
       {section === 'triads' && (
         <div className="bg-slate-900">
           <MajorTriads
-            selectedKey={selectedMajorKey}
-            onSelectedKeyChange={handleMajorKeyChange}
+            selectedKey={triadsKey}
+            onSelectedKeyChange={handleTriadsKeyChange}
             viewMode={triadsView}
             onViewModeChange={(next) => navigate({ triadsView: next })}
           />
@@ -183,8 +188,8 @@ export default function GuitarWorkbench({
 
       {section === 'boxes' && (
         <BoxShapes
-          selectedMajorKey={selectedMajorKey}
-          onSelectedMajorKeyChange={handleMajorKeyChange}
+          selectedMajorKey={boxKey}
+          onSelectedMajorKeyChange={handleBoxKeyChange}
           scaleFamily={boxFamily}
           onScaleFamilyChange={(next) => navigate({ boxFamily: next })}
         />

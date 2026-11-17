@@ -8,6 +8,7 @@ import { buildChord, getChordName } from '../lib/chord-types';
 import type { ChordType } from '../lib/chord-types';
 import { getCircleOfFifthsOrder } from '../lib/circle-of-fifths';
 import { computeNeighborNotes } from '../lib/triads';
+import { DEFAULT_TRIAD_SETTINGS } from '../lib/triad-settings';
 import type { NoteName } from '../lib/types';
 
 interface TwelveKeysGridProps {
@@ -16,6 +17,7 @@ interface TwelveKeysGridProps {
   chordType?: ChordType;
   noteOrder?: NoteName[];
   showNeighborhoods?: boolean;
+  showIntervalLabels?: boolean;
 }
 
 const DEFAULT_NOTE_ORDER = getCircleOfFifthsOrder('F', 'cw');
@@ -26,7 +28,8 @@ export default function TwelveKeysGrid({
   position,
   chordType = 'major',
   noteOrder = DEFAULT_NOTE_ORDER,
-  showNeighborhoods = false,
+  showNeighborhoods = DEFAULT_TRIAD_SETTINGS.showNeighborhoods,
+  showIntervalLabels = DEFAULT_TRIAD_SETTINGS.showIntervalLabels,
 }: TwelveKeysGridProps) {
   const internalGroupIdx = 3 - stringGroup;
 
@@ -86,6 +89,7 @@ export default function TwelveKeysGrid({
               triadPcs={cell.triadPcs}
               fretRange={fretRange}
               neighbors={cell.neighbors}
+              showIntervalLabels={showIntervalLabels}
             />
           ) : (
             <div className="text-xs text-slate-400 py-6 text-center bg-slate-800 rounded w-full">

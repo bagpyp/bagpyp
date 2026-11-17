@@ -12,6 +12,7 @@ export interface TriadSettings {
   showOctaveColors: boolean;        // Use brightness/saturation to show octave differences
   showRootHalos: boolean;           // Show golden halos around root notes
   showNeighborhoods: boolean;       // Fill the 3 unused strings with grayed chord tones
+  showIntervalLabels: boolean;      // Label chord tones by interval from the root
 
   // Sound options
   enableHoverSound: boolean;        // Play sound when hovering over notes
@@ -31,12 +32,28 @@ export const DEFAULT_TRIAD_SETTINGS: TriadSettings = {
   showChromaticNotes: false,
   showOctaveColors: false,
   showRootHalos: true,
-  showNeighborhoods: false,
+  showNeighborhoods: true,
+  showIntervalLabels: false,
   enableHoverSound: false,
   inversionNotation: 'symbols',
   chordLabelNotation: 'standard',
   chordType: 'major',
 };
+
+const INTERVAL_LABELS_BY_SEMITONES: Partial<Record<number, string>> = {
+  0: '1',
+  3: '♭3',
+  4: '3',
+  6: '♭5',
+  7: '5',
+  8: '#5',
+  10: '♭7',
+  11: '7',
+};
+
+export function getTriadIntervalLabel(pitchClass: number, rootPitchClass: number): string | undefined {
+  return INTERVAL_LABELS_BY_SEMITONES[(pitchClass - rootPitchClass + 12) % 12];
+}
 
 /**
  * Labels for inversion notation types

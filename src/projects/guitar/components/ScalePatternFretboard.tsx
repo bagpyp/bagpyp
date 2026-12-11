@@ -71,6 +71,7 @@ interface ScalePatternFretboardProps {
   otherPositionNotes?: FretboardOtherPositionNote[];
   ghostNotes?: FretboardGhostNote[];
   activeChordPitchClasses?: number[];
+  colorPitchClassesOnly?: readonly number[];
   markers?: FretboardMarker[];
   shapeOverlays?: FretboardShapeOverlay[];
   pitchClassLabels?: Partial<Record<number, string>>;
@@ -112,6 +113,7 @@ export default function ScalePatternFretboard({
   otherPositionNotes = [],
   ghostNotes = [],
   activeChordPitchClasses,
+  colorPitchClassesOnly,
   markers = [],
   shapeOverlays = [],
   pitchClassLabels,
@@ -124,6 +126,7 @@ export default function ScalePatternFretboard({
   const [hoveredNote, setHoveredNote] = useState<{ string: number; fret: number } | null>(null);
   const overlayClipPathId = useId();
   const inactiveToneFilterId = useId();
+  const monochromeFilterId = useId();
 
   const fretYPositions = calculateFretYPositions(
     DIMENSIONS.startFret,
@@ -192,6 +195,11 @@ export default function ScalePatternFretboard({
     [activeChordPitchClasses]
   );
   const shouldHighlightActiveChord = activeChordPitchClassSet.size > 0;
+  const colorPitchClassSet = new Set(colorPitchClassesOnly ?? []);
+  const noteFilter = (pitchClass: number, shouldDesaturate = false) =>
+    colorPitchClassesOnly !== undefined
+      ? colorPitchClassSet.has(pitchClass) ? undefined : `url(#${monochromeFilterId})`
+      : shouldDesaturate ? `url(#${inactiveToneFilterId})` : undefined;
 
   useEffect(() => {
     const handleFirstInteraction = () => {
@@ -269,6 +277,9 @@ export default function ScalePatternFretboard({
               <feFuncB type="linear" slope="0.86" />
               <feFuncA type="linear" slope="1" />
             </feComponentTransfer>
+          </filter>
+          <filter id={monochromeFilterId} x="-60%" y="-60%" width="220%" height="220%">
+            <feColorMatrix type="saturate" values="0" />
           </filter>
         </defs>
 
@@ -382,6 +393,7 @@ export default function ScalePatternFretboard({
                 r={DIMENSIONS.chromaticNoteRadius}
                 fill={noteColor.bg}
                 opacity={0.3}
+                filter={noteFilter(pc)}
               />
             );
           });
@@ -401,6 +413,7 @@ export default function ScalePatternFretboard({
               key={`shape-overlay-${overlay.id}`}
               pointerEvents="none"
               clipPath={`url(#${overlayClipPathId})`}
+              filter={colorPitchClassesOnly !== undefined ? `url(#${monochromeFilterId})` : undefined}
             >
               {overlay.fill && (
                 <polygon
@@ -459,7 +472,7 @@ export default function ScalePatternFretboard({
               key={`other-position-note-${idx}-${stringIdx}-${fret}`}
               pointerEvents="none"
               opacity={otherNoteOpacity}
-              filter={shouldDesaturateOtherNote ? `url(#${inactiveToneFilterId})` : undefined}
+              filter={noteFilter(noteAtPos.pitchClass, shouldDesaturateOtherNote)}
             >
               {isRoot && showRootHalos && (
                 <g pointerEvents="none">
@@ -640,7 +653,8 @@ export default function ScalePatternFretboard({
           const isRoot = rootPitchClass !== null && noteAtPos.pitchClass === rootPitchClass;
 
           return (
-            <g key={`ghost-note-${ghostIdx}-${ghostNote.stringIdx}-${ghostNote.fret}`} pointerEvents="none">
+            <g key={`ghost-note-${ghostIdx}-${ghostNote.stringIdx}-${ghostNote.fret}`}
+              pointerEvents="none" filter={noteFilter(noteAtPos.pitchClass)}>
               {isRoot && showRootHalos && (
                 <g pointerEvents="none">
                   <circle
@@ -767,7 +781,7 @@ export default function ScalePatternFretboard({
           return (
             <g
               key={`pattern-${idx}`}
-              filter={shouldDesaturate ? `url(#${inactiveToneFilterId})` : undefined}
+              filter={noteFilter(noteAtPos.pitchClass, shouldDesaturate)}
             >
               {isRoot && showRootHalos && (
                 <g pointerEvents="none">

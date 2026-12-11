@@ -13,7 +13,7 @@ export interface BoxViewUrlState {
   majorView: BoxMajorView;
   progressions: boolean;
   chordNotes: boolean;
-  arpeggios: boolean;
+  arpeggioColors: boolean;
   targets: SingleTargetToneId[];
   shapes: boolean;
   labels: boolean;
@@ -54,7 +54,7 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   const panels = query.get('panels')?.split(',') ?? [];
   view.progressions = panels.includes('progressions');
   view.chordNotes = panels.includes('chord-notes');
-  view.arpeggios = query.get('arpeggios') === '1';
+  view.arpeggioColors = query.get('arpeggio-colors') === '1' || query.get('arpeggios') === '1';
   view.targets = (query.get('targets')?.split(',') ?? []).filter(
     (id): id is SingleTargetToneId => (SINGLE_TARGET_TONE_IDS as readonly string[]).includes(id)
   );
@@ -76,7 +76,7 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   if (state.majorView !== 'boxes') query.set('view', state.majorView);
   const panels = [state.progressions && 'progressions', state.chordNotes && 'chord-notes'].filter(Boolean);
   if (panels.length) query.set('panels', panels.join(','));
-  if (state.arpeggios) query.set('arpeggios', '1');
+  if (state.arpeggioColors) query.set('arpeggio-colors', '1');
   if (state.targets.length) query.set('targets', state.targets.join(','));
   if (!state.shapes) query.set('shapes', '0');
   if (!state.labels) query.set('labels', '0');

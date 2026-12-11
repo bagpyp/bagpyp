@@ -20,7 +20,8 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
   __esModule: true,
   default: ({
     title, pattern, markers, ghostNotes = [], otherPositionNotes = [],
-    rootPositions, rootPitchClassOverride, pitchClassLabels,
+    rootPositions, rootPitchClassOverride, pitchClassLabels, colorPitchClassesOnly,
+    activeChordPitchClasses,
   }: {
     title: string;
     pattern: number[][];
@@ -30,6 +31,8 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
     rootPositions: [number, number][];
     rootPitchClassOverride: number;
     pitchClassLabels: Record<number, string>;
+    colorPitchClassesOnly?: readonly number[];
+    activeChordPitchClasses?: number[];
   }) => (
     <div
       data-testid="box"
@@ -41,6 +44,8 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
       data-root-positions={JSON.stringify(rootPositions)}
       data-root={rootPitchClassOverride}
       data-labels={JSON.stringify(pitchClassLabels)}
+      data-color-pitch-classes={JSON.stringify(colorPitchClassesOnly)}
+      data-active-chord-pitch-classes={JSON.stringify(activeChordPitchClasses)}
     />
   ),
 }));
@@ -160,7 +165,7 @@ describe('pentatonic box target positions', () => {
   );
 });
 
-describe('pentatonic box arpeggios', () => {
+describe('pentatonic box arpeggio colors', () => {
   function button(name: string) {
     return screen.getByRole('button', { name });
   }
@@ -169,80 +174,97 @@ describe('pentatonic box arpeggios', () => {
     return screen.getAllByTestId('box').map((box): number[][] => JSON.parse(box.dataset.pattern!));
   }
 
+  function colorPitchClasses() {
+    return JSON.parse(screen.getAllByTestId('box')[0].dataset.colorPitchClasses ?? 'null');
+  }
+
   function pitchClassAt(string: number, fret: number) {
     return getNoteAtPosition(string, fret).pitchClass;
   }
 
-  function filterToChord(patterns: number[][][], chord: number[]) {
-    return patterns.map((pattern) => pattern.map((frets, string) =>
-      frets.filter((fret) => chord.includes(pitchClassAt(string, fret)))
-    ));
+  function arpeggioSwitch() {
+    return screen.getByRole('switch', { name: /Arpeggio colors only/ });
   }
 
   it.each([
     { name: 'G major', minor: false, chord: [7, 11, 2] },
     { name: 'E minor', minor: true, chord: [4, 7, 11] },
-  ])('filters the five original positions to the $name triad when heptatonic mode is off', ({ minor, chord }) => {
+  ])('colors the $name arpeggio without removing any notes', ({ minor, chord }) => {
     render(<BoxShapesWithKey initialMinorKey="E" />);
     if (minor) fireEvent.click(button('Minor'));
 
     const original = boxPatterns();
-    const arpeggios = button('Arpeggios');
     expect(original).toHaveLength(5);
-    expect(arpeggios).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(arpeggios);
+    expect(screen.queryByRole('button', { name: 'Arpeggios' })).not.toBeInTheDocument();
+    fireEvent.click(button('Settings'));
 
-    expect(arpeggios).toHaveAttribute('aria-pressed', 'true');
-    expect(boxPatterns()).toEqual(filterToChord(original, chord));
-
-    fireEvent.click(arpeggios);
+    expect(arpeggioSwitch()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(arpeggioSwitch());
+    expect(arpeggioSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(colorPitchClasses()).toEqual(chord);
     expect(boxPatterns()).toEqual(original);
+    expect(screen.getByText('Single-Note Targets')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "'" });
+    expect(arpeggioSwitch()).toHaveAttribute('aria-checked', 'false');
+    expect(colorPitchClasses()).toBeNull();
+    expect(boxPatterns()).toEqual(original);
+
+    fireEvent.keyDown(document, { key: "'" });
+    expect(arpeggioSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(colorPitchClasses()).toEqual(chord);
   });
 
-  it('moves the labels and halos to A in Dorian and keeps the A minor arpeggio when root following is off', () => {
+  it('ignores the apostrophe shortcut while typing or holding the key', () => {
+    render(<BoxShapesWithKey initialMinorKey="E" />);
+    fireEvent.click(button('Settings'));
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    fireEvent.keyDown(input, { key: "'" });
+    fireEvent.keyDown(document, { key: "'", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "'", repeat: true });
+    expect(arpeggioSwitch()).toHaveAttribute('aria-checked', 'false');
+
+    input.remove();
+  });
+
+  it('uses the selected Dorian arpeggio without changing root-following or labels', () => {
     renderMinorBoxes('E');
     fireEvent.click(button('Dorian'));
 
-    const dorianPatterns = boxPatterns();
     const box = screen.getAllByTestId('box')[0];
     expect(box).toHaveAttribute('data-root', '9');
-    const rootPositions: [number, number][] = JSON.parse(box.dataset.rootPositions!);
-    expect(rootPositions.length).toBeGreaterThan(0);
-    expect(new Set(rootPositions.map(([string, fret]) => pitchClassAt(string, fret)))).toEqual(new Set([9]));
-    expect(JSON.parse(box.dataset.labels!)[9]).toBe('1');
-
     fireEvent.click(button('Settings'));
     const rootFollowsMode = screen.getByRole('switch', { name: 'Root follows mode' });
-    expect(rootFollowsMode).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(rootFollowsMode);
     expect(box).toHaveAttribute('data-root', '4');
     expect(JSON.parse(box.dataset.labels!)[4]).toBe('1');
+    const dorianPatterns = boxPatterns();
 
-    fireEvent.click(button('Arpeggios'));
-    expect(box).toHaveAttribute('data-root', '9');
-    expect(JSON.parse(box.dataset.labels!)).toMatchObject({ 9: '1', 0: 'b3', 4: '5' });
-    const patterns = boxPatterns();
-    expect(patterns).toHaveLength(5);
-    expect(patterns).toEqual(filterToChord(dorianPatterns, [9, 0, 4]));
-    for (const pattern of patterns) {
-      const pitchClasses = pattern.flatMap((frets, string) => frets.map((fret) => pitchClassAt(string, fret)));
-      expect(new Set(pitchClasses)).toEqual(new Set([9, 0, 4]));
-    }
+    fireEvent.click(arpeggioSwitch());
+    expect(box).toHaveAttribute('data-root', '4');
+    expect(JSON.parse(box.dataset.labels!)[4]).toBe('1');
+    expect(colorPitchClasses()).toEqual([9, 0, 4]);
+    expect(boxPatterns()).toEqual(dorianPatterns);
   });
 
-  it('keeps single-note targets and playback ghosts outside the triad off the arpeggio boards', () => {
+  it('keeps target tones, playback ghosts, and other positions available', () => {
     renderMinorBoxes('E');
     fireEvent.click(screen.getByRole('button', { name: /Add 2\/9 targets/ }));
     fireEvent.click(button('Progressions'));
     fireEvent.click(button('Play B7'));
 
+    const original = boxPatterns();
     expect(firstBox().targetPositions).toContainEqual([2, 4]);
     expect(JSON.parse(screen.getAllByTestId('box')[0].dataset.ghostNotes!)).not.toHaveLength(0);
 
-    fireEvent.click(button('Arpeggios'));
     fireEvent.click(button('Settings'));
+    fireEvent.click(arpeggioSwitch());
     fireEvent.click(screen.getByText('Show notes from other positions'));
 
+    expect(boxPatterns()).toEqual(original);
+    expect(colorPitchClasses()).toEqual([4, 7, 11]);
     for (const box of screen.getAllByTestId('box')) {
       const markers: FretboardMarker[] = JSON.parse(box.dataset.markers!);
       const ghosts: FretboardGhostNote[] = JSON.parse(box.dataset.ghostNotes!);
@@ -254,7 +276,32 @@ describe('pentatonic box arpeggios', () => {
         ...ghosts.map(({ stringIdx, fret }) => [stringIdx, fret]),
         ...otherNotes.map(({ stringIdx, fret }) => [stringIdx, fret]),
       ];
-      expect(positions.every(([string, fret]) => [4, 7, 11].includes(pitchClassAt(string, fret)))).toBe(true);
+      expect(positions.some(([string, fret]) => ![4, 7, 11].includes(pitchClassAt(string, fret)))).toBe(true);
+      expect(JSON.parse(box.dataset.activeChordPitchClasses!)).toEqual([11, 3, 6, 9]);
     }
+  });
+
+  it('follows a harmonic minor heptatonic mode', () => {
+    renderMinorBoxes('A');
+    fireEvent.click(button('Harmonic Minor Raised-seventh skeleton'));
+    fireEvent.click(button('Phrygian Dominant'));
+    const original = boxPatterns();
+
+    fireEvent.click(button('Settings'));
+    fireEvent.click(arpeggioSwitch());
+
+    expect(colorPitchClasses()).toEqual([4, 8, 11]);
+    expect(boxPatterns()).toEqual(original);
+  });
+
+  it('uses the major third and altered fifth for the Altered mode', () => {
+    renderMinorBoxes('A');
+    fireEvent.click(button('Melodic Minor Raised-seventh skeleton'));
+    fireEvent.click(button('Altered'));
+
+    fireEvent.click(button('Settings'));
+    fireEvent.click(arpeggioSwitch());
+
+    expect(colorPitchClasses()).toEqual([8, 0, 2]);
   });
 });

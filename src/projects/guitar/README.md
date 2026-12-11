@@ -31,6 +31,8 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice plays the five-note parent skeleton; selecting a mode adds its target tones. **Play skeleton only** keeps the mode selected while displaying only its five skeleton notes. The circle of fifths selects the parent minor tonic.
 
+The **Arpeggio colors only (')** display setting keeps the selected mode's arpeggio notes colored and shows other notes and shape overlays in black and white. The fretboard wood, strings, and inlays keep their normal colors. Press apostrophe to toggle the setting; all notes remain visible.
+
 | Scale | Five-note skeleton | Added targets |
 | --- | --- | --- |
 | Natural minor | 1 ♭3 4 5 ♭7 | 2, ♭6 |

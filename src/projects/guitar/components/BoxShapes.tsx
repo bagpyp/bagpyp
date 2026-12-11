@@ -142,7 +142,7 @@ export default function BoxShapes({
   const [showIntervalLabels, setShowIntervalLabels] = useState(initialUrl.labels ?? true);
   const [showRootHalos, setShowRootHalos] = useState(initialUrl.halos ?? true);
   const [rootFollowsMode, setRootFollowsMode] = useState(initialUrl.rootFollowsMode ?? true);
-  const [showArpeggios, setShowArpeggios] = useState(initialUrl.arpeggios ?? false);
+  const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
   const [panelVisibility, setPanelVisibility] = useState<Partial<Record<BoxScaleFamily, BoxPanelVisibility>>>(() => ({
     [scaleFamily]: { progressions: initialUrl.progressions ?? false, chordNotes: initialUrl.chordNotes ?? false },
   }));
@@ -178,7 +178,7 @@ export default function BoxShapes({
       majorView: majorVisualization,
       progressions: showPracticePanel,
       chordNotes: showCheatSheetPanel,
-      arpeggios: showArpeggios,
+      arpeggioColors: arpeggioColorsOnly,
       targets: SINGLE_TARGET_TONE_CONFIGS.filter(({ id }) => singleTargetToneState[id]).map(({ id }) => id),
       shapes: showRectangleAndStack,
       labels: showIntervalLabels,
@@ -191,7 +191,7 @@ export default function BoxShapes({
       window.history.replaceState(window.history.state, '', nextUrl);
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
-    showMinorTargets, majorVisualization, showPracticePanel, showCheatSheetPanel, showArpeggios,
+    showMinorTargets, majorVisualization, showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly,
     singleTargetToneState, showRectangleAndStack, showIntervalLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const controlsPanelRef = useRef<HTMLElement | null>(null);
@@ -253,8 +253,7 @@ export default function BoxShapes({
     [shapePatterns, activeScaleFamily, tonalCenterMode, majorCenterKey]
   );
 
-  const arpeggiosActive = scaleFamily === 'pentatonic' && !selectedSkeletonMode && showArpeggios;
-  const useRelativeMode = scaleFamily === 'pentatonic' && (rootFollowsMode || arpeggiosActive);
+  const useRelativeMode = scaleFamily === 'pentatonic' && rootFollowsMode;
   const legacyMode: HexatonicModeId = selectedSkeletonMode ? 'off' : hexatonicMode as HexatonicModeId;
   const minorMode = useMemo(
     () => selectedSkeletonMode && minorModeIndex >= 0 ? getMinorMode(selectedSkeletonMode, minorCenterKey, minorModeIndex) : null,
@@ -264,12 +263,15 @@ export default function BoxShapes({
   const tonalCenterKey = tonalCenterMode === 'major' ? majorCenterKey : minorCenterKey;
   const displayRootKey = relativeMode?.rootName ?? tonalCenterKey;
   const displayRootPitchClass = relativeMode?.pitchClasses[0] ?? getPitchClass(tonalCenterKey);
-  const arpeggio = useMemo(
-    () => getPentatonicArpeggio(legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey),
-    [legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey]
-  );
-  const isArpeggioNote = (stringIdx: number, fret: number) =>
-    arpeggio.pitchClasses.includes(getPitchClassAtPosition(stringIdx, fret));
+  const arpeggioPitchClasses = useMemo(() => {
+    if (!minorMode) {
+      return getPentatonicArpeggio(legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey).pitchClasses;
+    }
+    const third = minorMode.family === 'major' ? 4 : 3;
+    const fifth = [7, 6, 8].find((interval) => minorMode.intervals.includes(interval)) ?? 7;
+    return [minorMode.rootPitchClass, (minorMode.rootPitchClass + third) % 12,
+      (minorMode.rootPitchClass + fifth) % 12];
+  }, [minorMode, legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey]);
 
   const visibleTargetTones = useMemo<VisibleTargetTone[]>(
     () => minorDefinition ? (showMinorTargets ? minorDefinition.targetIntervals.map((interval) => {
@@ -309,7 +311,7 @@ export default function BoxShapes({
     () => getChordRootPitchClassFromSymbol(activeChordSymbol),
     [activeChordSymbol]
   );
-  const rootHaloPitchClass = arpeggiosActive || relativeMode
+  const rootHaloPitchClass = relativeMode
     ? displayRootPitchClass
     : activeChordRootPitchClass ?? displayRootPitchClass;
 
@@ -531,11 +533,18 @@ export default function BoxShapes({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement
+        || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)
+        || e.ctrlKey || e.metaKey || e.altKey) {
         return;
       }
 
       const key = e.key;
+      if (key === "'" && scaleFamily === 'pentatonic') {
+        if (!e.repeat) setArpeggioColorsOnly((current) => !current);
+        e.preventDefault();
+        return;
+      }
 
       const naturalMap: Record<string, string> = {
         c: 'C',
@@ -566,7 +575,7 @@ export default function BoxShapes({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onSelectedMajorKeyChange]);
+  }, [onSelectedMajorKeyChange, scaleFamily]);
 
   useEffect(() => {
     if (!shouldShowPracticePanels) {
@@ -766,21 +775,41 @@ export default function BoxShapes({
                   </p>
 
                   {scaleFamily === 'pentatonic' && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={rootFollowsMode}
-                      onClick={() => setRootFollowsMode((current) => !current)}
-                      className="mt-2 flex w-full items-center gap-3 py-1"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${rootFollowsMode ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
+                    <>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={rootFollowsMode}
+                        onClick={() => setRootFollowsMode((current) => !current)}
+                        className="mt-2 flex w-full items-center gap-3 py-1"
                       >
-                        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${rootFollowsMode ? 'translate-x-4' : ''}`} />
-                      </span>
-                      <span className="text-xs text-slate-700 dark:text-slate-300">Root follows mode</span>
-                    </button>
+                        <span
+                          aria-hidden="true"
+                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${rootFollowsMode ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
+                        >
+                          <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${rootFollowsMode ? 'translate-x-4' : ''}`} />
+                        </span>
+                        <span className="text-xs text-slate-700 dark:text-slate-300">Root follows mode</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={arpeggioColorsOnly}
+                        onClick={() => setArpeggioColorsOnly((current) => !current)}
+                        className="mt-2 flex w-full items-center gap-3 py-1"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${arpeggioColorsOnly ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
+                        >
+                          <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${arpeggioColorsOnly ? 'translate-x-4' : ''}`} />
+                        </span>
+                        <span className="text-xs text-slate-700 dark:text-slate-300">Arpeggio colors only (&apos;)</span>
+                      </button>
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        Keep arpeggio notes in color; show other notes and shape overlays in black and white.
+                      </p>
+                    </>
                   )}
 
                   <div
@@ -1036,24 +1065,7 @@ export default function BoxShapes({
                   )}
                 </div>
 
-                {!selectedSkeletonMode && <div className="flex flex-wrap items-center justify-center gap-3">
-                  <div className={SEGMENT_WRAPPER_CLASS}>
-                    <button
-                      type="button"
-                      aria-pressed={arpeggiosActive}
-                      aria-describedby={arpeggiosActive ? 'box-arpeggio-chord' : undefined}
-                      onClick={() => setShowArpeggios((current) => !current)}
-                      className={getSegmentButtonClass(arpeggiosActive)}
-                    >
-                      Arpeggios
-                    </button>
-                  </div>
-                  {arpeggiosActive && (
-                    <p id="box-arpeggio-chord" className="text-sm text-slate-300">{arpeggio.chordName}</p>
-                  )}
-                </div>}
-
-                {!arpeggiosActive && !selectedSkeletonMode && <div className="flex flex-col items-center">
+                {!selectedSkeletonMode && <div className="flex flex-col items-center">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                     Single-Note Targets
                   </p>
@@ -1187,9 +1199,6 @@ export default function BoxShapes({
 
                   visibleTargetTones.forEach((tone) => {
                     const targetPitchClass = tone.pitchClass;
-                    if (arpeggiosActive && (!tone.fromMode || !arpeggio.pitchClasses.includes(targetPitchClass))) {
-                      return;
-                    }
                     const targetPositions: [number, number][] = [];
                     const targetPositionKeys = new Set<string>();
 
@@ -1290,12 +1299,6 @@ export default function BoxShapes({
                   );
                 }
 
-                if (arpeggiosActive) {
-                  patternForRender = patternForRender.map((frets, stringIdx) =>
-                    frets.filter((fret) => isArpeggioNote(stringIdx, fret))
-                  );
-                }
-
                 const rootPositionsForRender: [number, number][] = [];
                 patternForRender.forEach((stringFrets, stringIndex) => {
                   stringFrets.forEach((fret) => {
@@ -1305,8 +1308,7 @@ export default function BoxShapes({
                   });
                 });
                 if (
-                  !arpeggiosActive
-                  && activeChordPitchClasses
+                  activeChordPitchClasses
                   && activeChordPitchClasses.length > 0
                   && !hideNonScaleChordTones
                 ) {
@@ -1394,7 +1396,6 @@ export default function BoxShapes({
                 }
 
                 const otherPositionNotesForRender = (otherPositionNotesByPatternId.get(shapeData.id) ?? [])
-                  .filter(({ stringIdx, fret }) => !arpeggiosActive || isArpeggioNote(stringIdx, fret))
                   .map((note) => ({ ...note }));
                 let ghostNotesForRender = ghostNotes;
 
@@ -1481,7 +1482,8 @@ export default function BoxShapes({
                     shapeOverlays={shapeOverlaysForRender}
                     pitchClassLabels={pitchClassLabels}
                     showRootHalos={showRootHalos}
-                    activeChordPitchClasses={arpeggiosActive ? undefined : activeChordPitchClasses ?? undefined}
+                    activeChordPitchClasses={activeChordPitchClasses ?? undefined}
+                    colorPitchClassesOnly={scaleFamily === 'pentatonic' && arpeggioColorsOnly ? arpeggioPitchClasses : undefined}
                     numFrets={BOX_FRET_COUNT}
                     titlePlacement="left"
                     showTitle={scaleFamily === 'major'}

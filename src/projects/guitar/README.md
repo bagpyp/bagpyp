@@ -27,6 +27,26 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ## Quick Start
 
+### Minor scales in Box Shapes
+
+In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice plays the five-note parent skeleton; selecting a mode adds its target tones. **Play skeleton only** keeps the mode selected while displaying only its five skeleton notes. The circle of fifths selects the parent minor tonic.
+
+| Scale | Five-note skeleton | Added targets |
+| --- | --- | --- |
+| Natural minor | 1 ♭3 4 5 ♭7 | 2, ♭6 |
+| Harmonic minor | 1 ♭3 4 5 7 | 2, ♭6 |
+| Melodic minor | 1 ♭3 4 5 7 | 2, 6 |
+
+**Play skeleton only** switches between the skeleton and the full parent scale. Choosing a mode changes the tonic and degree labels while the skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
+
+The progression panel suggests chords from the chosen mode's parent scale. The displayed melodic minor is the ascending / jazz form in both directions.
+
+Direct routes: `/projects/guitar/boxes/natural-minor`, `/projects/guitar/boxes/harmonic-minor`, and `/projects/guitar/boxes/melodic-minor`.
+
+Box Shapes links store the selected key, tonal center, parent family, mode, skeleton view, panel visibility, target tones, and visual controls in URL query parameters. For example, `/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=harmonic-minor&mode=phrygian-dominant&tones=skeleton` opens A harmonic minor's five-note skeleton with E Phrygian Dominant selected.
+
+### Run locally
+
 ```bash
 npm install
 npm run dev

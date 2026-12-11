@@ -1,8 +1,18 @@
-export type BoxScaleFamily = 'major' | 'pentatonic' | 'blues';
+import {
+  deformSkeletonPattern,
+  getMinorScaleDefinition,
+  isMinorScaleFamily,
+  type MinorScaleFamily,
+  type MinorSkeletonStrategy,
+  type SkeletonDeformation,
+} from './minor-scales';
+
+export type BoxScaleFamily = 'major' | 'pentatonic' | 'blues' | MinorScaleFamily;
 
 export interface BoxShapeOptions {
   includeExperimentalBluesShape?: boolean;
   majorBoxCount?: 5 | 7;
+  minorSkeletonStrategy?: MinorSkeletonStrategy;
 }
 
 export interface BoxShapePattern {
@@ -20,6 +30,12 @@ export interface BoxShapePattern {
   pattern: number[][];
   rootPositions: [number, number][];
   blueNotePositions: [number, number][];
+  skeleton?: {
+    sourcePattern: number[][];
+    pattern: number[][];
+    majorCenterKey: string;
+    deformation: SkeletonDeformation;
+  };
 }
 
 export interface BoxScaleFamilyOption {
@@ -687,6 +703,11 @@ export function getBoxScaleFamilyOptions(): BoxScaleFamilyOption[] {
       label: 'Blues (5 boxes)',
       description: 'Minor pentatonic with blue-note targets',
     },
+    ...(['natural-minor', 'harmonic-minor', 'melodic-minor'] as const).map((family) => ({
+      value: family,
+      label: getMinorScaleDefinition(family).label,
+      description: 'Five connected skeletons with two target tones',
+    })),
   ];
 }
 
@@ -865,12 +886,62 @@ function generateFiveMajorBoxes(keyRoot: string): BoxShapePattern[] {
   });
 }
 
+function generateMinorBoxes(
+  keyRoot: string,
+  family: MinorScaleFamily,
+  strategy: MinorSkeletonStrategy
+): BoxShapePattern[] {
+  const rootPitchClass = getPitchClass(keyRoot);
+  const definition = getMinorScaleDefinition(family, strategy);
+  const skeletonTonic = getNoteName((rootPitchClass + definition.skeletonTonicOffset) % 12);
+  const deformation = { rootPitchClass, degreeShifts: definition.degreeShifts };
+
+  // Transpose complete E-minor templates before folding octaves. Generating at
+  // high frets first would truncate the last boxes at the 24-fret boundary.
+  return generateBoxShapePatterns('E', 'pentatonic').map((template) => {
+    let sourcePattern = template.pattern.map((frets) => frets.map((fret) => fret + rootFretOnLowE(getPitchClass(skeletonTonic))));
+    let skeletonPattern = deformSkeletonPattern(sourcePattern, deformation);
+    const octaveShift = -12 * Math.floor(Math.min(...skeletonPattern.flat()) / 12);
+    sourcePattern = sourcePattern.map((frets) => frets.map((fret) => fret + octaveShift));
+    skeletonPattern = deformSkeletonPattern(sourcePattern, deformation);
+
+    const pattern = skeletonPattern.map((frets, stringIndex) => {
+      const targets = collectScaleFretsForString(
+        stringIndex, rootPitchClass, definition.targetIntervals,
+        Math.max(0, frets[0] - 1), Math.min(MAX_FRET, frets[frets.length - 1] + 1)
+      );
+      return [...new Set([...frets, ...targets])].sort((a, b) => a - b);
+    });
+    return recalculateShapeDerivedFields({
+      ...template,
+      id: `${family}-${strategy}-${template.shapeNumber}`,
+      family,
+      keyRoot,
+      shapeRootNote: keyRoot,
+      shapeRootPitchClass: rootPitchClass,
+      label: `${keyRoot} ${definition.label} (Box ${template.shapeNumber})`,
+      intervals: definition.intervals,
+      pattern,
+      skeleton: {
+        sourcePattern,
+        pattern: skeletonPattern,
+        majorCenterKey: getRelativeMajorKeyFromMinor(skeletonTonic),
+        deformation,
+      },
+    }, rootPitchClass);
+  });
+}
+
 export function generateBoxShapePatterns(
   keyRoot: string,
   family: BoxScaleFamily,
   options: BoxShapeOptions = {}
 ): BoxShapePattern[] {
   const rootPitchClass = getPitchClass(keyRoot);
+
+  if (isMinorScaleFamily(family)) {
+    return generateMinorBoxes(keyRoot, family, options.minorSkeletonStrategy ?? 'deformed');
+  }
 
   if (family === 'major') {
     if (options.majorBoxCount === 5) {

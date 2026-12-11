@@ -22,7 +22,7 @@ const BASE_PATH = '/projects/guitar';
 /**
  * Map a workbench location to its canonical URL.
  *   triads -> /projects/guitar/triads/bykey | .../byvoicing | .../all
- *   boxes  -> /projects/guitar/boxes/pentatonic | .../major
+ *   boxes  -> /projects/guitar/boxes/{family}
  */
 export function hrefForLocation(loc: GuitarWorkbenchLocation): string {
   if (loc.section === 'notes') {
@@ -32,7 +32,7 @@ export function hrefForLocation(loc: GuitarWorkbenchLocation): string {
     const slug = loc.triadsView === 'by-key' ? 'bykey' : loc.triadsView === 'all' ? 'all' : 'byvoicing';
     return `${BASE_PATH}/triads/${slug}`;
   }
-  return `${BASE_PATH}/boxes/${loc.boxFamily === 'major' ? 'major' : 'pentatonic'}`;
+  return `${BASE_PATH}/boxes/${loc.boxFamily === 'blues' ? 'pentatonic' : loc.boxFamily}`;
 }
 
 /**
@@ -46,7 +46,10 @@ export default function GuitarAppRoute({ section, triadsView, boxFamily }: Guita
   const handleNavigate = useCallback(
     (loc: GuitarWorkbenchLocation) => {
       const href = hrefForLocation(loc);
-      if (href === router.asPath) {
+      const nextHref = loc.section === 'boxes' && typeof window !== 'undefined'
+        && window.location.pathname.startsWith(`${BASE_PATH}/boxes/`)
+        ? `${href}${window.location.search}` : href;
+      if (nextHref === router.asPath) {
         return;
       }
       // Shallow replace is only valid when we stay on the same dynamic page file
@@ -55,9 +58,9 @@ export default function GuitarAppRoute({ section, triadsView, boxFamily }: Guita
         (loc.section === 'triads' && router.pathname === `${BASE_PATH}/triads/[view]`) ||
         (loc.section === 'boxes' && router.pathname === `${BASE_PATH}/boxes/[family]`);
       if (onSamePageFile) {
-        void router.replace(href, undefined, { shallow: true });
+        void router.replace(nextHref, undefined, { shallow: true });
       } else {
-        void router.push(href);
+        void router.push(nextHref);
       }
     },
     [router]
@@ -72,6 +75,8 @@ export default function GuitarAppRoute({ section, triadsView, boxFamily }: Guita
           triadsView={triadsView}
           boxFamily={boxFamily}
           onNavigate={handleNavigate}
+          syncBoxUrl={section === 'boxes'}
+          routeUrl={router.asPath}
         />
       </FullscreenWrapper>
     </div>

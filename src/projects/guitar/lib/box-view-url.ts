@@ -1,0 +1,87 @@
+import { HEXATONIC_MODE_OPTIONS, SINGLE_TARGET_TONE_IDS, type SingleTargetToneId } from './target-tones';
+import { MINOR_MODE_NAMES } from './minor-modes';
+
+export type BoxParent = 'diatonic' | 'harmonic-minor' | 'melodic-minor';
+export type BoxMajorView = 'routes' | 'boxes' | 'five-boxes';
+
+export interface BoxViewUrlState {
+  key: string;
+  center: 'major' | 'minor';
+  parent: BoxParent;
+  mode: string;
+  skeletonOnly: boolean;
+  majorView: BoxMajorView;
+  progressions: boolean;
+  chordNotes: boolean;
+  arpeggios: boolean;
+  targets: SingleTargetToneId[];
+  shapes: boolean;
+  labels: boolean;
+  halos: boolean;
+  rootFollowsMode: boolean;
+  otherPositions: boolean;
+}
+
+const DIATONIC_MODES = new Set(['off', ...HEXATONIC_MODE_OPTIONS.map(({ id }) => id)]);
+
+export function minorModeSlug(name: string): string {
+  return name.toLowerCase().replace(/♯/g, 'sharp-').replace(/♮/g, 'natural-')
+    .replace(/♭/g, 'flat-').replace(/[^a-z0-9]+/g, '-').replace(/-$/g, '');
+}
+
+export function getMinorModeIndex(parent: Exclude<BoxParent, 'diatonic'>, slug: string): number {
+  return MINOR_MODE_NAMES[parent].findIndex((name) => minorModeSlug(name) === slug);
+}
+
+export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
+  const query = new URLSearchParams(search);
+  const view: Partial<BoxViewUrlState> = {};
+  const key = query.get('key');
+  if (key && /^[A-G](?:#|b)?$/.test(key)) view.key = key;
+  const center = query.get('center');
+  if (center === 'major' || center === 'minor') view.center = center;
+  const parent = query.get('parent');
+  if (parent === 'diatonic' || parent === 'harmonic-minor' || parent === 'melodic-minor') view.parent = parent;
+  const mode = query.get('mode');
+  if (mode) {
+    const selectedParent = view.parent ?? 'diatonic';
+    if (selectedParent === 'diatonic' ? DIATONIC_MODES.has(mode)
+      : mode === 'off' || getMinorModeIndex(selectedParent, mode) >= 0) view.mode = mode;
+  }
+  if (query.get('tones') === 'skeleton') view.skeletonOnly = true;
+  const majorView = query.get('view');
+  if (majorView === 'routes' || majorView === 'boxes' || majorView === 'five-boxes') view.majorView = majorView;
+  const panels = query.get('panels')?.split(',') ?? [];
+  view.progressions = panels.includes('progressions');
+  view.chordNotes = panels.includes('chord-notes');
+  view.arpeggios = query.get('arpeggios') === '1';
+  view.targets = (query.get('targets')?.split(',') ?? []).filter(
+    (id): id is SingleTargetToneId => (SINGLE_TARGET_TONE_IDS as readonly string[]).includes(id)
+  );
+  view.shapes = query.get('shapes') !== '0';
+  view.labels = query.get('labels') !== '0';
+  view.halos = query.get('halos') !== '0';
+  view.rootFollowsMode = query.get('root-follows-mode') !== '0';
+  view.otherPositions = query.get('other-positions') === '1';
+  return view;
+}
+
+export function writeBoxViewUrl(state: BoxViewUrlState): string {
+  const query = new URLSearchParams();
+  if (state.key !== 'G') query.set('key', state.key);
+  if (state.center === 'minor') query.set('center', 'minor');
+  if (state.parent !== 'diatonic') query.set('parent', state.parent);
+  if (state.mode !== 'off' || state.parent !== 'diatonic') query.set('mode', state.mode);
+  if (state.skeletonOnly) query.set('tones', 'skeleton');
+  if (state.majorView !== 'boxes') query.set('view', state.majorView);
+  const panels = [state.progressions && 'progressions', state.chordNotes && 'chord-notes'].filter(Boolean);
+  if (panels.length) query.set('panels', panels.join(','));
+  if (state.arpeggios) query.set('arpeggios', '1');
+  if (state.targets.length) query.set('targets', state.targets.join(','));
+  if (!state.shapes) query.set('shapes', '0');
+  if (!state.labels) query.set('labels', '0');
+  if (!state.halos) query.set('halos', '0');
+  if (!state.rootFollowsMode) query.set('root-follows-mode', '0');
+  if (state.otherPositions) query.set('other-positions', '1');
+  return query.toString();
+}

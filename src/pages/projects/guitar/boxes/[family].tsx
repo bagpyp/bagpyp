@@ -5,7 +5,10 @@ import type { BoxScaleFamily } from "../../../../projects/guitar/lib/box-shapes"
 
 const FAMILY_SLUGS: Record<string, BoxScaleFamily> = {
 	pentatonic: "pentatonic",
-	major: "major"
+	major: "major",
+	"natural-minor": "natural-minor",
+	"harmonic-minor": "harmonic-minor",
+	"melodic-minor": "melodic-minor"
 };
 
 type Props = { boxFamily: BoxScaleFamily };

@@ -1,4 +1,5 @@
 import { getPitchClass } from './box-shapes';
+import { getSkeletonDegreeShift, type SkeletonDeformation } from './minor-scales';
 
 const STANDARD_TUNING_PCS = [4, 9, 2, 7, 11, 4]; // E A D G B E
 
@@ -703,7 +704,8 @@ function chooseBestOverlays(
 
 export function buildPentatonicShapeOverlays(
   pattern: number[][],
-  majorCenterKey: string
+  majorCenterKey: string,
+  deformation?: SkeletonDeformation
 ): PentatonicShapeOverlay[] {
   const majorRootPitchClass = getPitchClass(majorCenterKey);
   const degreeFretsByString = collectDegreeFretsByString(pattern, majorRootPitchClass);
@@ -764,5 +766,14 @@ export function buildPentatonicShapeOverlays(
     });
   });
 
-  return overlays;
+  return deformation ? overlays.map((overlay) => ({
+    ...overlay,
+    points: overlay.points.map(([stringIndex, fret], index): [number, number] => {
+      // Projected rows beyond the strings follow the polygon's degree order,
+      // rather than the pitches of a hypothetical wrapped guitar string.
+      const degreeOrder = overlay.id.startsWith('rectangle') ? [4, 7, 0, 9, 4] : [2, 4, 9, 2, 0, 7, 2];
+      const pitchClass = majorRootPitchClass + degreeOrder[index];
+      return [stringIndex, fret + getSkeletonDegreeShift(pitchClass, deformation)];
+    }),
+  })) : overlays;
 }

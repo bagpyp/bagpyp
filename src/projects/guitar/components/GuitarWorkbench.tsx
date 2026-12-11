@@ -7,6 +7,7 @@ import BoxShapes from './BoxShapes';
 import NotesExplorer from './NotesExplorer';
 import { normalizeMajorKeyName } from '../lib/box-shapes';
 import type { BoxScaleFamily } from '../lib/box-shapes';
+import { readBoxViewUrl } from '../lib/box-view-url';
 
 export type GuitarWorkbenchSection = 'triads' | 'boxes' | 'notes';
 
@@ -23,6 +24,8 @@ interface GuitarWorkbenchProps {
   // Called whenever the section or a sub-view changes, so a host (e.g. a routed
   // page) can mirror the current location into the URL.
   onNavigate?: (location: GuitarWorkbenchLocation) => void;
+  syncBoxUrl?: boolean;
+  routeUrl?: string;
 }
 
 export default function GuitarWorkbench({
@@ -30,11 +33,15 @@ export default function GuitarWorkbench({
   triadsView: triadsViewProp,
   boxFamily: boxFamilyProp,
   onNavigate,
+  syncBoxUrl = false,
+  routeUrl,
 }: GuitarWorkbenchProps) {
+  const initialBoxKey = useRef(syncBoxUrl && typeof window !== 'undefined'
+    ? readBoxViewUrl(window.location.search).key : undefined).current;
   const [section, setSection] = useState<GuitarWorkbenchSection>(initialSection);
   const [triadsView, setTriadsView] = useState<TriadsViewMode>(triadsViewProp ?? 'by-key');
   const [boxFamily, setBoxFamily] = useState<BoxScaleFamily>(boxFamilyProp ?? 'pentatonic');
-  const [boxKey, setBoxKey] = useState('G');
+  const [boxKey, setBoxKey] = useState(initialBoxKey ?? 'G');
   const [triadsKey, setTriadsKey] = useState('C');
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
@@ -192,6 +199,8 @@ export default function GuitarWorkbench({
           onSelectedMajorKeyChange={handleBoxKeyChange}
           scaleFamily={boxFamily}
           onScaleFamilyChange={(next) => navigate({ boxFamily: next })}
+          syncUrl={syncBoxUrl}
+          routeUrl={routeUrl}
         />
       )}
 

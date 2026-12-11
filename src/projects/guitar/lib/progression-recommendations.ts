@@ -1,7 +1,9 @@
 import type { BoxScaleFamily } from './box-shapes';
 import type { HexatonicModeId, TonalCenterMode } from './target-tones';
-import { getPitchClass } from './box-shapes';
+import { getNoteName, getPitchClass } from './box-shapes';
 import { getChordNotes, type ChordType } from './chord-types';
+import { isMinorScaleFamily, type MinorScaleFamily } from './minor-scales';
+import { getMinorMode } from './minor-modes';
 
 export interface ProgressionRecommendationContext {
   tonalCenterMode: TonalCenterMode;
@@ -11,6 +13,8 @@ export interface ProgressionRecommendationContext {
   hexatonicMode: HexatonicModeId;
   visibleTargetIntervals: number[];
   scaleIntervals?: number[];
+  parentMinorKey?: string;
+  minorModeIndex?: number;
 }
 
 interface ProgressionTemplate {
@@ -19,6 +23,25 @@ interface ProgressionTemplate {
   romanNumerals: string;
   whyItFits: string;
 }
+
+// Keep these parent-scale exercises entirely inside the selected minor scale.
+const MINOR_SCALE_PROGRESSIONS: Record<MinorScaleFamily, ProgressionTemplate[]> = {
+  'natural-minor': [
+    { id: 'natural-cadence', title: 'Natural Minor Cadence', romanNumerals: 'i iv v i', whyItFits: 'The minor v retains the flat seventh of natural minor.' },
+    { id: 'natural-descent', title: 'Natural Minor Descent', romanNumerals: 'i bVI bVII i', whyItFits: 'Hear the flat sixth and flat seventh against the tonic.' },
+    { id: 'natural-color', title: 'Natural Minor Color', romanNumerals: 'i bIII iv v', whyItFits: 'Connect the tonic to its relative major and minor dominant.' },
+  ],
+  'harmonic-minor': [
+    { id: 'harmonic-cadence', title: 'Harmonic Minor Cadence', romanNumerals: 'i iv V7 i', whyItFits: 'The raised seventh turns v into V7 and pulls back to the tonic.' },
+    { id: 'harmonic-leading-tone', title: 'Leading-Tone Resolution', romanNumerals: 'i viidim7 V7 i', whyItFits: 'The diminished seventh chord connects the leading tone with the flat sixth.' },
+    { id: 'harmonic-tonic', title: 'Minor Major-Seventh Color', romanNumerals: 'imMaj7 bVI V7 imMaj7', whyItFits: 'Hear the natural seventh over the minor tonic, then the flat-sixth chord.' },
+  ],
+  'melodic-minor': [
+    { id: 'melodic-cadence', title: 'Melodic Minor Cadence', romanNumerals: 'i iim7 V7 i', whyItFits: 'The natural sixth makes ii minor while the leading tone preserves V7.' },
+    { id: 'melodic-four', title: 'Major IV Color', romanNumerals: 'imMaj7 IV7 V7 imMaj7', whyItFits: 'Contrast the major IV with the minor tonic and its natural seventh.' },
+    { id: 'melodic-sixth', title: 'Minor Sixth Vamp', romanNumerals: 'im6 IV7 im6', whyItFits: 'The tonic minor-sixth chord brings the raised sixth into focus.' },
+  ],
+};
 
 export interface PracticeProgression {
   id: string;
@@ -945,6 +968,38 @@ export function getChordCheatSheetData(progressions: PracticeProgression[]): Cho
 export function getPracticeProgressions(
   context: ProgressionRecommendationContext
 ): PracticeProgression[] {
+  if (isMinorScaleFamily(context.scaleFamily)) {
+    if (context.minorModeIndex && context.parentMinorKey) {
+      const mode = getMinorMode(context.scaleFamily, context.parentMinorKey, context.minorModeIndex);
+      const chordAtDegree = (degree: number) => {
+        if (context.scaleFamily === 'melodic-minor' && context.minorModeIndex === 6 && degree === 0) {
+          return `${getNoteName(mode.rootPitchClass)}7b5`;
+        }
+        const intervals = mode.intervals;
+        const root = intervals[degree];
+        const third = (intervals[(degree + 2) % 7] - root + 12) % 12;
+        const fifth = (intervals[(degree + 4) % 7] - root + 12) % 12;
+        const seventh = (intervals[(degree + 6) % 7] - root + 12) % 12;
+        const quality = third === 4 && fifth === 7 ? seventh === 10 ? '7' : 'maj7'
+          : third === 3 && fifth === 7 ? seventh === 11 ? 'mMaj7' : 'm7'
+          : third === 3 && fifth === 6 ? seventh === 9 ? 'dim7' : 'm7b5'
+          : third === 4 && fifth === 8 ? 'aug' : '';
+        return `${getNoteName((mode.rootPitchClass + root) % 12)}${quality}`;
+      };
+      const tonic = chordAtDegree(0);
+      return [1, 3].map((degree) => ({
+        id: `${context.scaleFamily}-mode-${context.minorModeIndex}-vamp-${degree}`,
+        title: `${mode.name} ${degree === 1 ? 'Neighbor' : 'Fourth'} Vamp`,
+        romanNumerals: degree === 1 ? '1–2–1–2' : '1–4–1–4',
+        chordNames: `${tonic} ${chordAtDegree(degree)} ${tonic} ${chordAtDegree(degree)}`,
+        whyItFits: `The second chord colors ${mode.rootName} ${mode.name} while the tonic stays central.`,
+      }));
+    }
+    return MINOR_SCALE_PROGRESSIONS[context.scaleFamily].map((template) => ({
+      ...template,
+      chordNames: renderRomanProgressionToChords(template.romanNumerals, context.minorCenterKey),
+    }));
+  }
   const tonalKey = context.tonalCenterMode === 'major'
     ? context.majorCenterKey
     : context.minorCenterKey;

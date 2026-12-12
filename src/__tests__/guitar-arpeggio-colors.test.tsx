@@ -42,7 +42,7 @@ it('stores the new color setting in links and reads older arpeggio links', () =>
   const state: BoxViewUrlState = {
     key: 'G', center: 'major', parent: 'diatonic', mode: 'off', skeletonOnly: false,
     progressions: false, chordNotes: false, arpeggioColors: true,
-    targets: [], shapes: true, labels: true, halos: true, rootFollowsMode: true,
+    targets: [], shapes: true, labels: true, positionLabels: true, halos: true, rootFollowsMode: true,
     otherPositions: false,
   };
   expect(writeBoxViewUrl(state)).toBe('arpeggio-colors=1');

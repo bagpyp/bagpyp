@@ -96,6 +96,30 @@ export const MAJOR_2NPS_STRING_INDEX_BY_BOX = [4, 3, 3, 4, 4, 4, 4] as const;
 const PENTATONIC_INTERVALS = [0, 3, 5, 7, 10]; // Minor pentatonic
 const BLUES_INTERVALS = [0, 3, 5, 6, 7, 10]; // Minor blues (adds b5)
 
+const CAGED_FORMS = ['C', 'A', 'G', 'E', 'D'] as const;
+export type CagedForm = typeof CAGED_FORMS[number];
+
+// In box 1, each possible tonic above the minor center has a characteristic
+// set of root strings. Use the template even when the nut cuts off a target.
+const FIRST_BOX_FORM: Partial<Record<number, CagedForm>> = {
+  0: 'E',                       // 6, 4, 1
+  2: 'G', 3: 'G',               // 6, 3, 1
+  5: 'A',                       // 5, 3
+  7: 'C', 8: 'C',               // 5, 2
+  9: 'D', 10: 'D', 11: 'D',    // 4, 2
+};
+
+export function getBoxPositionLabel(shape: BoxShapePattern, tonicPitchClass: number) {
+  if (shape.family === 'major' || shape.shapeNumber > CAGED_FORMS.length) return undefined;
+  const interval = (tonicPitchClass - getPitchClass(shape.keyRoot) + 12) % 12;
+  const firstForm = FIRST_BOX_FORM[interval];
+  if (!firstForm) return undefined;
+
+  // The display order rotates at the nut, but the template numbers stay fixed.
+  const index = (CAGED_FORMS.indexOf(firstForm) + shape.shapeNumber - 1) % CAGED_FORMS.length;
+  return { number: shape.shapeNumber, form: CAGED_FORMS[index] };
+}
+
 export function getPitchClass(noteName: string): number {
   const normalized = noteName.replace('♯', '#').replace('♭', 'b');
   const index = NOTE_NAMES.indexOf(normalized);

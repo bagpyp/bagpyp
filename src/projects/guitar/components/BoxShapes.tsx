@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getBoxPositionLabel,
   getDisplayOrderedBoxPatterns,
   getPitchClass,
   generateBoxShapePatterns,
@@ -101,6 +102,30 @@ function getChordRootPitchClassFromSymbol(symbol: string | null): number | null 
   return getPitchClass(match[1]);
 }
 
+function DisplaySwitch({ label, checked, onChange }: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="mt-2 flex w-full items-center gap-3 py-1"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
+      >
+        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-4' : ''}`} />
+      </span>
+      <span className="text-xs text-slate-700 dark:text-slate-300">{label}</span>
+    </button>
+  );
+}
+
 export default function BoxShapes({
   selectedMajorKey,
   onSelectedMajorKeyChange,
@@ -142,6 +167,7 @@ export default function BoxShapes({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showRectangleAndStack, setShowRectangleAndStack] = useState(initialUrl.shapes ?? true);
   const [showIntervalLabels, setShowIntervalLabels] = useState(initialUrl.labels ?? true);
+  const [showPositionLabels, setShowPositionLabels] = useState(initialUrl.positionLabels ?? true);
   const [showRootHalos, setShowRootHalos] = useState(initialUrl.halos ?? true);
   const [rootFollowsMode, setRootFollowsMode] = useState(initialUrl.rootFollowsMode ?? true);
   const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
@@ -182,6 +208,7 @@ export default function BoxShapes({
       targets: SINGLE_TARGET_TONE_CONFIGS.filter(({ id }) => singleTargetToneState[id]).map(({ id }) => id),
       shapes: showRectangleAndStack,
       labels: showIntervalLabels,
+      positionLabels: showPositionLabels,
       halos: showRootHalos,
       rootFollowsMode,
       otherPositions: showNotesFromOtherPositions,
@@ -193,7 +220,7 @@ export default function BoxShapes({
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
     showMinorTargets, showStandaloneMinorTargets, scaleFamily,
     showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly,
-    singleTargetToneState, showRectangleAndStack, showIntervalLabels, showRootHalos,
+    singleTargetToneState, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const controlsPanelRef = useRef<HTMLElement | null>(null);
   const fretboardsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -768,38 +795,13 @@ export default function BoxShapes({
                     Relative to the fretboard tonic
                   </p>
 
+                  {scaleFamily !== 'major' && (
+                    <DisplaySwitch label="Show position labels" checked={showPositionLabels} onChange={setShowPositionLabels} />
+                  )}
                   {scaleFamily === 'pentatonic' && (
                     <>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={rootFollowsMode}
-                        onClick={() => setRootFollowsMode((current) => !current)}
-                        className="mt-2 flex w-full items-center gap-3 py-1"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${rootFollowsMode ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
-                        >
-                          <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${rootFollowsMode ? 'translate-x-4' : ''}`} />
-                        </span>
-                        <span className="text-xs text-slate-700 dark:text-slate-300">Root follows mode</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={arpeggioColorsOnly}
-                        onClick={() => setArpeggioColorsOnly((current) => !current)}
-                        className="mt-2 flex w-full items-center gap-3 py-1"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${arpeggioColorsOnly ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
-                        >
-                          <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${arpeggioColorsOnly ? 'translate-x-4' : ''}`} />
-                        </span>
-                        <span className="text-xs text-slate-700 dark:text-slate-300">Arpeggio colors only (&apos;)</span>
-                      </button>
+                      <DisplaySwitch label="Root follows mode" checked={rootFollowsMode} onChange={setRootFollowsMode} />
+                      <DisplaySwitch label="Arpeggio colors only (')" checked={arpeggioColorsOnly} onChange={setArpeggioColorsOnly} />
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                         Keep arpeggio notes in color; show other notes and shape overlays in black and white.
                       </p>
@@ -1413,6 +1415,7 @@ export default function BoxShapes({
                   <ScalePatternFretboard
                     key={`${scaleFamily}-${selectedMajorKey}-${effectiveScaleKey}-${shapeData.id}`}
                     title={shapeData.label}
+                    positionLabel={showPositionLabels ? getBoxPositionLabel(shapeData, displayRootPitchClass) : undefined}
                     selectedKey={effectiveScaleKey}
                     pattern={patternForRender}
                     rootPositions={rootPositionsForRender}

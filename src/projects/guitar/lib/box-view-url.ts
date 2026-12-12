@@ -15,6 +15,7 @@ export interface BoxViewUrlState {
   targets: SingleTargetToneId[];
   shapes: boolean;
   labels: boolean;
+  positionLabels: boolean;
   halos: boolean;
   rootFollowsMode: boolean;
   otherPositions: boolean;
@@ -56,6 +57,7 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   );
   view.shapes = query.get('shapes') !== '0';
   view.labels = query.get('labels') !== '0';
+  view.positionLabels = query.get('position-labels') !== '0';
   view.halos = query.get('halos') !== '0';
   view.rootFollowsMode = query.get('root-follows-mode') !== '0';
   view.otherPositions = query.get('other-positions') === '1';
@@ -75,6 +77,7 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   if (state.targets.length) query.set('targets', state.targets.join(','));
   if (!state.shapes) query.set('shapes', '0');
   if (!state.labels) query.set('labels', '0');
+  if (!state.positionLabels) query.set('position-labels', '0');
   if (!state.halos) query.set('halos', '0');
   if (!state.rootFollowsMode) query.set('root-follows-mode', '0');
   if (state.otherPositions) query.set('other-positions', '1');

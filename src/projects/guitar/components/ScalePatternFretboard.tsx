@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
+import type { CagedForm } from '../lib/box-shapes';
 import {
   calculateFretYPositions,
   getNoteAtPosition,
@@ -62,8 +63,61 @@ export interface FretboardOtherPositionNote {
   };
 }
 
+interface PositionLabel {
+  number: number;
+  form: CagedForm;
+}
+
+// Draw the five slanted numerals at a consistent weight at every zoom level.
+const POSITION_NUMERALS: Record<number, string> = {
+  1: 'M-6 -5 L1 -10 V10 M-5 10 H6',
+  2: 'M-7 -5 C-5 -13 7 -12 7 -5 C7 1 -3 3 -7 10 H7',
+  3: 'M-7 -10 H6 L-2 -1 C9 -4 10 10 0 10 Q-5 10 -7 6',
+  4: 'M1 -10 L-8 4 H8 M4 -4 V10',
+  5: 'M6 -10 H-5 L-6 -1 C11 -9 10 10 0 10 Q-5 10 -7 6',
+};
+
+function PositionBadge({ label, x, y }: { label: PositionLabel; x: number; y: number }) {
+  return (
+    <g
+      role="img"
+      aria-label={`Position ${label.number}, ${label.form} shape`}
+      transform={`translate(${x} ${y})`}
+      pointerEvents="none"
+      className="select-none"
+    >
+      <circle r="23" fill="#0f172a" />
+      <circle r="20" fill="none" stroke="#f8fafc" strokeWidth="2" />
+      <path
+        d={POSITION_NUMERALS[label.number]}
+        transform="skewX(-10)"
+        fill="none"
+        stroke="#f8fafc"
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <g transform="translate(20 16)">
+        <circle r="13" fill="#bae6fd" stroke="#0f172a" strokeWidth="2" />
+        <text
+          textAnchor="middle"
+          y="6.5"
+          fill="#0f172a"
+          fontFamily="Georgia, 'Times New Roman', serif"
+          fontStyle="italic"
+          fontWeight="bold"
+          fontSize="19"
+        >
+          {label.form}
+        </text>
+      </g>
+    </g>
+  );
+}
+
 interface ScalePatternFretboardProps {
   title: string;
+  positionLabel?: PositionLabel;
   selectedKey: string;
   pattern: number[][];
   rootPositions: [number, number][];
@@ -106,6 +160,7 @@ function getFretMarkerXPosition(
 
 export default function ScalePatternFretboard({
   title,
+  positionLabel,
   selectedKey,
   pattern,
   rootPositions,
@@ -180,6 +235,13 @@ export default function ScalePatternFretboard({
     });
     return notes;
   }, [pattern]);
+  // With adjacent boxes visible, keep the badge above the crowded high strings.
+  const labelHeadroom = positionLabel && otherPositionNotes.length ? 54 : 0;
+  const labelFrets = positionLabel ? [...patternNotes, ...ghostNotes].map(({ fret }) => fret) : [];
+  const rightOfShape = getRenderedXForFret(Math.max(0, ...labelFrets)) + 68;
+  const labelX = rightOfShape + 35 <= DIMENSIONS.viewBoxWidth
+    ? rightOfShape
+    : getRenderedXForFret(Math.min(...labelFrets)) - 78;
   const rootPitchClass = useMemo(() => {
     if (rootPitchClassOverride !== undefined && rootPitchClassOverride !== null) {
       return ((rootPitchClassOverride % 12) + 12) % 12;
@@ -243,7 +305,7 @@ export default function ScalePatternFretboard({
       <div className={`${titlePlacement === 'left' ? 'md:flex-1 md:min-w-0 ' : ''}overflow-x-auto`}>
         <svg
           className="mx-auto block h-auto w-full min-w-[720px] lg:min-w-0"
-          viewBox={`0 0 ${DIMENSIONS.viewBoxWidth} ${DIMENSIONS.svgHeight}`}
+          viewBox={`0 ${-labelHeadroom} ${DIMENSIONS.viewBoxWidth} ${DIMENSIONS.svgHeight + labelHeadroom}`}
         >
         <defs>
           <filter id="note-vibe-glow" x="-60%" y="-60%" width="220%" height="220%">
@@ -917,6 +979,9 @@ export default function ScalePatternFretboard({
             </g>
           );
         })}
+        {positionLabel && (
+          <PositionBadge label={positionLabel} x={labelX} y={25 - labelHeadroom} />
+        )}
         </svg>
       </div>
     </div>

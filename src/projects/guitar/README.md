@@ -39,7 +39,7 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 | Harmonic minor | 1 ♭3 4 5 7 | 2, ♭6 |
 | Melodic minor | 1 ♭3 4 5 7 | 2, 6 |
 
-Choosing a mode changes the tonic and degree labels while the skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
+With **Root follows mode** on, the fretboard uses the selected mode's tonic and degree labels. Turn it off to measure intervals from the parent minor tonic while practicing the selected mode's arpeggios and progressions. The skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
 
 Harmonic minor places the ♭6 one fret to the right of the blue stack's 5. Melodic minor places the 6 two frets to the left of the stack's 7 where that fret exists. Both use note markers without connector lines.
 

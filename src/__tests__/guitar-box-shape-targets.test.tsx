@@ -280,17 +280,36 @@ describe('pentatonic box arpeggio colors', () => {
     }
   });
 
-  it('follows a harmonic minor heptatonic mode', () => {
+  it.each([
+    { parent: 'Harmonic Minor', mode: 'Phrygian Dominant', root: 4, degree: '5', chord: [4, 8, 11] },
+    { parent: 'Melodic Minor', mode: 'Lydian Dominant', root: 2, degree: '4', chord: [2, 6, 9] },
+  ])('uses the parent root with Root follows mode off in $mode', ({ parent, mode, root, degree, chord }) => {
     renderMinorBoxes('A');
-    fireEvent.click(button('Harmonic Minor Raised-seventh skeleton'));
-    fireEvent.click(button('Phrygian Dominant'));
+    fireEvent.click(button(`${parent} Raised-seventh skeleton`));
+    fireEvent.click(button(mode));
     const original = boxPatterns();
 
     fireEvent.click(button('Settings'));
     fireEvent.click(arpeggioSwitch());
+    const followRoot = screen.getByRole('switch', { name: 'Root follows mode' });
+    fireEvent.click(followRoot);
 
-    expect(colorPitchClasses()).toEqual([4, 8, 11]);
+    expect(screen.getByRole('heading', { name: `A ${parent} - 5 Box Shapes` })).toBeInTheDocument();
+    expect(button(mode)).toHaveAttribute('aria-pressed', 'true');
+    for (const box of screen.getAllByTestId('box')) {
+      expect(box.dataset.root).toBe('9');
+      const labels = JSON.parse(box.dataset.labels!);
+      expect(labels[9]).toBe('1');
+      expect(labels[root]).toBe(degree);
+    }
+    expect(colorPitchClasses()).toEqual(chord);
     expect(boxPatterns()).toEqual(original);
+
+    fireEvent.click(followRoot);
+    for (const box of screen.getAllByTestId('box')) {
+      expect(box.dataset.root).toBe(String(root));
+      expect(JSON.parse(box.dataset.labels!)[root]).toBe('1');
+    }
   });
 
   it('uses the major third and altered fifth for the Altered mode', () => {

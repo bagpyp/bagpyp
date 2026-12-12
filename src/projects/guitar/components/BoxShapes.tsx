@@ -260,8 +260,8 @@ export default function BoxShapes({
   );
   const relativeMode = minorMode ?? (useRelativeMode ? getRelativeHeptatonicMode(legacyMode, majorCenterKey) : null);
   const tonalCenterKey = tonalCenterMode === 'major' ? majorCenterKey : minorCenterKey;
-  const displayRootKey = relativeMode?.rootName ?? tonalCenterKey;
-  const displayRootPitchClass = relativeMode?.pitchClasses[0] ?? getPitchClass(tonalCenterKey);
+  const fretboardMode = useRelativeMode ? relativeMode : null;
+  const displayRootPitchClass = fretboardMode?.pitchClasses[0] ?? getPitchClass(tonalCenterKey);
   const arpeggioPitchClasses = useMemo(() => {
     if (!minorMode) {
       return getPentatonicArpeggio(legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey).pitchClasses;
@@ -310,7 +310,7 @@ export default function BoxShapes({
     () => getChordRootPitchClassFromSymbol(activeChordSymbol),
     [activeChordSymbol]
   );
-  const rootHaloPitchClass = relativeMode
+  const rootHaloPitchClass = fretboardMode
     ? displayRootPitchClass
     : activeChordRootPitchClass ?? displayRootPitchClass;
 
@@ -328,13 +328,14 @@ export default function BoxShapes({
     const labels: Partial<Record<number, string>> = {};
     for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
       const interval = (pitchClass - displayRootPitchClass + 12) % 12;
-      labels[pitchClass] = CHROMATIC_DEGREE_LABELS[interval];
+      const degree = CHROMATIC_DEGREE_LABELS[interval];
+      labels[pitchClass] = minorDefinition ? degree.replace('b', '♭') : degree;
     }
-    relativeMode?.pitchClasses.forEach((pitchClass, index) => {
-      labels[pitchClass] = relativeMode.degreeLabels[index];
+    fretboardMode?.pitchClasses.forEach((pitchClass, index) => {
+      labels[pitchClass] = fretboardMode.degreeLabels[index];
     });
     return labels;
-  }, [showIntervalLabels, displayRootPitchClass, relativeMode, minorDefinition, minorCenterKey]);
+  }, [showIntervalLabels, displayRootPitchClass, fretboardMode, minorDefinition, minorCenterKey]);
 
   const singleTargetToneOptions = useMemo(
     () => SINGLE_TARGET_TONE_CONFIGS.map((config) => {
@@ -353,16 +354,17 @@ export default function BoxShapes({
       : 'Minor Pentatonic (5 boxes)';
 
   // Progression recipes describe parallel modes, so transpose the recipe to the modal tonic.
+  const progressionRootKey = relativeMode?.rootName ?? tonalCenterKey;
   const progressionTonalCenter = minorMode
     ? minorMode.family === 'major' ? 'major' : 'minor'
     : isMinorFamily ? 'minor' : relativeMode && hexatonicMode !== 'off'
     ? getHexatonicModeTonalCenter(legacyMode === 'off' ? 'aeolian' : legacyMode)
     : tonalCenterMode;
   const progressionMajorKey = relativeMode
-    ? progressionTonalCenter === 'major' ? displayRootKey : getRelativeMajorKeyFromMinor(displayRootKey)
+    ? progressionTonalCenter === 'major' ? progressionRootKey : getRelativeMajorKeyFromMinor(progressionRootKey)
     : majorCenterKey;
   const progressionMinorKey = relativeMode
-    ? progressionTonalCenter === 'minor' ? displayRootKey : getRelativeMinorKeyFromMajor(displayRootKey)
+    ? progressionTonalCenter === 'minor' ? progressionRootKey : getRelativeMinorKeyFromMajor(progressionRootKey)
     : minorCenterKey;
 
   const practiceProgressions = useMemo(
@@ -633,7 +635,7 @@ export default function BoxShapes({
 
   const title = selectedSkeletonMode && minorModeIndex < 0
     ? `${minorCenterKey} ${minorDefinition?.label} Skeleton - 5 Box Shapes`
-    : minorMode
+    : minorMode && useRelativeMode
     ? `${minorMode.rootName} ${minorMode.name} - 5 Box Shapes`
     : minorDefinition ? `${minorCenterKey} ${minorDefinition.label} - 5 Box Shapes` : scaleFamily === 'major'
     ? `${majorCenterKey} Major System - 7 Modal Box Shapes`
@@ -651,7 +653,7 @@ export default function BoxShapes({
             <div className="overflow-x-auto">
               <CircleOfFifthsSelector
                 selectedKey={selectedMajorKey}
-                rootPitchClass={relativeMode ? displayRootPitchClass : undefined}
+                rootPitchClass={fretboardMode ? displayRootPitchClass : undefined}
                 onSelectKey={onSelectedMajorKeyChange}
                 showSettingsButton
                 isSettingsOpen={isSettingsOpen}
@@ -1462,7 +1464,7 @@ export default function BoxShapes({
               >
                 <PracticeProgressionsPanel
                   tonalCenterMode={progressionTonalCenter}
-                  tonalKey={displayRootKey}
+                  tonalKey={progressionRootKey}
                   majorCenterKey={progressionMajorKey}
                   minorCenterKey={progressionMinorKey}
                   scaleFamilyLabel={scaleFamilyLabel}
@@ -1491,7 +1493,7 @@ export default function BoxShapes({
                 {shouldStackProgressions && (
                   <PracticeProgressionsPanel
                     tonalCenterMode={progressionTonalCenter}
-                    tonalKey={displayRootKey}
+                    tonalKey={progressionRootKey}
                     majorCenterKey={progressionMajorKey}
                     minorCenterKey={progressionMinorKey}
                     scaleFamilyLabel={scaleFamilyLabel}

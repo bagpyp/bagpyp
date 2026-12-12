@@ -895,6 +895,8 @@ function generateMinorBoxes(
   const definition = getMinorScaleDefinition(family, strategy);
   const skeletonTonic = getNoteName((rootPitchClass + definition.skeletonTonicOffset) % 12);
   const deformation = { rootPitchClass, degreeShifts: definition.degreeShifts };
+  const placeSixthBeforeSeventh = family === 'melodic-minor' && strategy === 'deformed';
+  const seventhPitchClass = (rootPitchClass + 11) % 12;
 
   // Transpose complete E-minor templates before folding octaves. Generating at
   // high frets first would truncate the last boxes at the 24-fret boundary.
@@ -910,21 +912,13 @@ function generateMinorBoxes(
         stringIndex, rootPitchClass, definition.targetIntervals,
         Math.max(0, frets[0] - 1), Math.min(MAX_FRET, frets[frets.length - 1] + 1)
       );
-      return [...new Set([...frets, ...targets])].sort((a, b) => a - b);
+      // The sixth is two frets before the seventh, which can put it outside
+      // the usual target window on this string. A seventh at fret 1 has no such slot.
+      const sixths = placeSixthBeforeSeventh ? frets
+        .filter((fret) => fret >= 2 && (STANDARD_TUNING_PCS[stringIndex] + fret) % 12 === seventhPitchClass)
+        .map((fret) => fret - 2) : [];
+      return [...new Set([...frets, ...targets, ...sixths])].sort((a, b) => a - b);
     });
-    if (family === 'melodic-minor' && strategy === 'deformed') {
-      // Keep the sixth next to the fifth in each blue stack, even when it
-      // falls two frets beyond that string's five-note skeleton window.
-      skeletonPattern.forEach((frets, stringIndex) => {
-        frets.forEach((fret) => {
-          const interval = (STANDARD_TUNING_PCS[stringIndex] + fret - rootPitchClass + 12) % 12;
-          if (interval === 7 && fret + 2 <= MAX_FRET && !pattern[stringIndex].includes(fret + 2)) {
-            pattern[stringIndex].push(fret + 2);
-          }
-        });
-        pattern[stringIndex].sort((a, b) => a - b);
-      });
-    }
     return recalculateShapeDerivedFields({
       ...template,
       id: `${family}-${strategy}-${template.shapeNumber}`,

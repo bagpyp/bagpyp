@@ -79,19 +79,16 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   expect(screen.getByRole('heading', { name: 'A Minor Pentatonic - 5 Box Shapes' })).toBeInTheDocument();
 });
 
-it.each([
-  { family: 'Harmonic Minor', sixthPitchClass: 5 },
-  { family: 'Melodic Minor', sixthPitchClass: 6 },
-])('attaches each visible $family sixth to a blue stack', ({ family, sixthPitchClass }) => {
+it('attaches each visible harmonic minor flat sixth to a blue stack', () => {
   render(<Workbench initialKey="C" />);
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${family} Raised`) }));
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${family}$`) }));
+  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
 
   for (const box of screen.getAllByTestId('box')) {
     const pattern: number[][] = JSON.parse(box.dataset.pattern!);
     const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
     const sixthPositions = pattern.flatMap((frets, stringIndex) => frets
-      .filter((fret) => ([4, 9, 2, 7, 11, 4][stringIndex] + fret) % 12 === sixthPitchClass)
+      .filter((fret) => ([4, 9, 2, 7, 11, 4][stringIndex] + fret) % 12 === 5)
       .map((fret) => `${stringIndex}:${fret}`));
     const stackPoints = new Set(overlays
       .filter(({ id }) => id === 'stack' || /^stack-\d+$/.test(id))
@@ -111,6 +108,25 @@ it.each([
     const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
     expect(overlays.some(({ id }) => id.startsWith('stack-six-'))).toBe(false);
   });
+});
+
+it('places the A melodic sixth before the blue stack seventh without adding connector lines', () => {
+  render(<Workbench />);
+  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
+  fireEvent.click(screen.getByRole('button', { name: /^Melodic Minor$/ }));
+
+  const boxes = screen.getAllByTestId('box');
+  const picturedBox = boxes.find((box) => {
+    const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
+    return overlays.some(({ id, points }) => id === 'stack' && points.some(([string, fret]) => string === 2 && fret === 6));
+  });
+  expect(picturedBox).toBeDefined();
+  const pattern: number[][] = JSON.parse(picturedBox!.dataset.pattern!);
+  expect(pattern[2]).toEqual(expect.arrayContaining([4, 6])); // D string: F♯ before G♯
+  expect(pattern[1]).not.toContain(9); // Remove the extra F♯ after the blue stack E
+  expect(pattern[4]).toContain(7); // Keep the F♯ inside the red rectangle
+  expect(boxes.map((box) => box.dataset.overlays)).toEqual(skeletonOverlays);
 });
 
 it.each(['harmonic-minor', 'melodic-minor'] as const)(
@@ -150,9 +166,7 @@ it('enters harmonic minor from a major center and returns to the skeleton with O
 it('keeps melodic minor geometry fixed while rotating through its modes', () => {
   render(<Workbench initialFamily="melodic-minor" initialKey="A" />);
   expectScale([0, 2, 3, 5, 7, 9, 11]);
-  const baseGeometry = () => screen.getAllByTestId('box').map((box) =>
-    (JSON.parse(box.dataset.overlays!) as FretboardShapeOverlay[])
-      .filter(({ id }) => !id.startsWith('stack-six-')));
+  const baseGeometry = () => screen.getAllByTestId('box').map((box) => box.dataset.overlays);
   const originalOverlays = baseGeometry();
   fireEvent.click(screen.getByRole('button', { name: 'Target tones' }));
   expectScale([0, 3, 5, 7, 11]);

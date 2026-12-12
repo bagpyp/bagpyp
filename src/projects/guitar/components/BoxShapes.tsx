@@ -19,7 +19,7 @@ import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
 import MajorScaleRunExplorer from './MajorScaleRunExplorer';
-import { buildMinorSixthStackConnections, buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
+import { buildHarmonicMinorSixthStackConnections, buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
@@ -86,9 +86,9 @@ function buildBoxOverlays(shape: BoxShapePattern, majorCenterKey: string, showMi
     shape.skeleton?.majorCenterKey ?? majorCenterKey,
     shape.skeleton?.deformation
   );
-  return (shape.family === 'harmonic-minor' || shape.family === 'melodic-minor') && showMinorTargets
-    ? [...overlays, ...buildMinorSixthStackConnections(
-      overlays, shape.pattern, getPitchClass(shape.keyRoot), shape.family === 'harmonic-minor' ? 8 : 9
+  return shape.family === 'harmonic-minor' && showMinorTargets
+    ? [...overlays, ...buildHarmonicMinorSixthStackConnections(
+      overlays, shape.pattern, getPitchClass(shape.keyRoot)
     )]
     : overlays;
 }

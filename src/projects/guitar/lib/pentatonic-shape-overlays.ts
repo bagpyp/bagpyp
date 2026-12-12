@@ -778,12 +778,11 @@ export function buildPentatonicShapeOverlays(
   })) : overlays;
 }
 
-/** Attach each added minor-scale sixth to the nearest visible blue stack vertex. */
-export function buildMinorSixthStackConnections(
+/** Attach each harmonic minor flat sixth to a visible blue stack vertex. */
+export function buildHarmonicMinorSixthStackConnections(
   overlays: PentatonicShapeOverlay[],
   pattern: number[][],
-  minorRootPitchClass: number,
-  sixthInterval: 8 | 9
+  minorRootPitchClass: number
 ): PentatonicShapeOverlay[] {
   const stackVertices = overlays
     .filter(({ id }) => id === 'stack' || id.startsWith('stack-'))
@@ -791,7 +790,7 @@ export function buildMinorSixthStackConnections(
     .filter(([stringIndex]) => stringIndex >= 0 && stringIndex < 6);
   if (stackVertices.length === 0) return [];
 
-  const sixthPitchClass = (minorRootPitchClass + sixthInterval) % 12;
+  const sixthPitchClass = (minorRootPitchClass + 8) % 12;
   const sixthPositions = pattern.flatMap((frets, stringIndex) => frets
     .filter((fret) => pitchClassAtPosition(stringIndex, fret) === sixthPitchClass)
     .map((fret): [number, number] => [stringIndex, fret]));

@@ -41,7 +41,7 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 
 Choosing a mode changes the tonic and degree labels while the skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
 
-In the full harmonic or melodic minor view, thin blue lines connect each added sixth (♭6 or 6) to a visible blue stack vertex. Melodic minor also places a 6 to the right of each blue stack's 5, even when that note falls beyond the five-note skeleton's fret window. These additions disappear when the mode is **Off**.
+In the full harmonic minor view, thin blue lines connect the ♭6 notes to the blue stack. In melodic minor, the 6 sits two frets to the left of the stack's 7 on the same string where that fret exists. The 6 uses a note marker without a connector line.
 
 The progression panel suggests chords from the chosen mode's parent scale. The displayed melodic minor is the ascending / jazz form in both directions.
 

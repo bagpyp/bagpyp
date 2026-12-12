@@ -506,18 +506,17 @@ export default function BoxShapes({
   };
 
   const handleHeptatonicModeSelection = (modeId: Exclude<HeptatonicSelection, 'off'>) => {
+    const isMinorParent = isMinorScaleFamily(modeId);
+    if (isMinorParent) setMinorModeIndex(0);
+
     if (hexatonicMode === modeId) {
-      if (!isMinorScaleFamily(modeId)) setHexatonicMode('off');
+      if (!isMinorParent) setHexatonicMode('off');
       return;
     }
 
-    const targetTonalCenter = isMinorScaleFamily(modeId)
-      ? 'minor' : getHexatonicModeTonalCenter(modeId);
+    const targetTonalCenter = isMinorParent ? 'minor' : getHexatonicModeTonalCenter(modeId);
     if (targetTonalCenter !== tonalCenterMode) {
       handleTonalCenterChange(targetTonalCenter);
-    }
-    if (isMinorScaleFamily(modeId)) {
-      setMinorModeIndex(-1);
     }
     setHexatonicMode(modeId);
   };
@@ -978,9 +977,6 @@ export default function BoxShapes({
                     ? 'Original minor pentatonic skeleton. Add 2 and ♭6 to hear natural minor.'
                     : 'Raise every ♭7 by one fret. Red rectangles become trapezoids and blue stacks pinch inward. Amber rings mark the raised seventh.'}
                 </p>
-                {scaleFamily === 'melodic-minor' && <p className="text-xs text-slate-400">
-                  Ascending / jazz melodic minor in both directions. Classical descent uses natural minor.
-                </p>}
                 <button type="button" aria-pressed={showMinorTargets}
                   onClick={() => setShowStandaloneMinorTargets((current) => !current)}
                   className={getSegmentButtonClass(showMinorTargets)}>
@@ -1059,7 +1055,6 @@ export default function BoxShapes({
                       <p>Parent skeleton {minorDefinition.skeletonIntervals.map((interval) => CHROMATIC_DEGREE_LABELS[interval].replace('b', '♭')).join(' · ')}
                         {' · Targets '}{minorDefinition.targetIntervals.map((interval) => CHROMATIC_DEGREE_LABELS[interval].replace('b', '♭')).join(' · ')}</p>
                       {minorModeIndex < 0 && <p className="text-xs text-slate-400">Five-note skeleton only. Choose a mode to add its two target tones.</p>}
-                      {selectedSkeletonMode === 'melodic-minor' && <p className="text-xs text-slate-400">Ascending melodic minor in both directions.</p>}
                     </div>
                   )}
                 </div>

@@ -53,10 +53,7 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   // Hidden pentatonic target and mode choices must not leak into the new scales.
   fireEvent.click(screen.getByRole('button', { name: 'Dorian' }));
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
-  expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('heading', { name: 'A Harmonic Minor Skeleton - 5 Box Shapes' })).toBeInTheDocument();
-  expectScale([0, 3, 5, 7, 11]);
-  fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
+  expect(screen.getByRole('button', { name: /^Harmonic Minor$/ })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
   expect(screen.queryByRole('button', { name: 'Play skeleton only' })).not.toBeInTheDocument();
@@ -69,8 +66,7 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expectScale([0, 3, 5, 7, 11]);
   fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
-  expectScale([0, 3, 5, 7, 11]);
-  fireEvent.click(screen.getByRole('button', { name: /^Melodic Minor$/ }));
+  expect(screen.getByRole('button', { name: /^Melodic Minor$/ })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 2, 3, 5, 7, 9, 11]);
   fireEvent.click(screen.getByRole('button', { name: 'Diatonic' }));
   fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
@@ -82,8 +78,9 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
 it('keeps the open A harmonic minor box playable without sixth connectors', () => {
   render(<Workbench />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
-  fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
 
   const boxes = screen.getAllByTestId('box');
   const openBox = boxes.find((box) => {
@@ -101,8 +98,9 @@ it('keeps the open A harmonic minor box playable without sixth connectors', () =
 it('places the A melodic sixth before the blue stack seventh without adding connector lines', () => {
   render(<Workbench />);
   fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
-  fireEvent.click(screen.getByRole('button', { name: /^Melodic Minor$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
 
   const boxes = screen.getAllByTestId('box');
   const picturedBox = boxes.find((box) => {
@@ -136,13 +134,11 @@ it.each(['harmonic-minor', 'melodic-minor'] as const)(
 it('enters harmonic minor from a major center and returns to the skeleton with Off', () => {
   render(<Workbench initialKey="C" />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
-  expectScale([0, 3, 5, 7, 11]);
-  expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
   expect(screen.getAllByText('Raised-seventh skeleton')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 3, 5, 7, 11]);
   expect(screen.queryByText('Single-Note Targets')).not.toBeInTheDocument();
   expect(screen.getAllByTestId('box').every((box) => {
@@ -174,7 +170,7 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
 it('shows Phrygian Dominant over the same harmonic-minor skeleton', () => {
   render(<Workbench initialKey="C" />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
-  expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const positions = screen.getAllByTestId('box').map((box) => box.dataset.pattern);
   const overlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
   fireEvent.click(screen.getByRole('button', { name: 'Phrygian Dominant' }));
@@ -218,6 +214,8 @@ it('restores the key, parent, and full mode from a shareable URL', () => {
     syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
   expect(window.location.search).toContain('parent=harmonic-minor');
+  expect(window.location.search).toContain('mode=harmonic-minor');
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expect(window.location.search).toContain('mode=off');
   expect(window.location.search).not.toContain('tones=skeleton');
   fireEvent.click(screen.getByRole('button', { name: 'Phrygian Dominant' }));

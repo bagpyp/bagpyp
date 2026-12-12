@@ -49,7 +49,6 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
     />
   ),
 }));
-jest.mock('@/components/MajorScaleRunExplorer', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/PracticeProgressionsPanel', () => ({
   __esModule: true,

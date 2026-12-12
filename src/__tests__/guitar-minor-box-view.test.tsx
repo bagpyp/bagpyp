@@ -24,7 +24,6 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
     data-root={rootPitchClassOverride} data-labels={JSON.stringify(pitchClassLabels)}
     data-overlays={JSON.stringify(shapeOverlays)} data-others={JSON.stringify(otherPositionNotes)} />,
 }));
-jest.mock('@/components/MajorScaleRunExplorer', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/PracticeProgressionsPanel', () => ({ __esModule: true, default: () => null }));
 

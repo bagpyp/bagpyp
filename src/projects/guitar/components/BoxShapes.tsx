@@ -18,7 +18,6 @@ import ScalePatternFretboard, {
 import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
-import MajorScaleRunExplorer from './MajorScaleRunExplorer';
 import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
@@ -62,7 +61,6 @@ const CHROMATIC_DEGREE_LABELS = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6'
 
 const SEGMENT_WRAPPER_CLASS = 'inline-flex flex-wrap justify-center rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10';
 const SEGMENT_BUTTON_BASE_CLASS = 'min-h-[44px] rounded-md px-4 py-2 text-sm font-medium transition-colors focus:outline-none';
-type MajorVisualization = 'routes' | 'boxes' | 'five-boxes';
 type BoxPanel = 'progressions' | 'chordNotes';
 type BoxPanelVisibility = Record<BoxPanel, boolean>;
 const DEFAULT_PANEL_VISIBILITY: BoxPanelVisibility = { progressions: false, chordNotes: false };
@@ -166,7 +164,6 @@ export default function BoxShapes({
     ...DEFAULT_SINGLE_TARGET_TONE_STATE,
     ...Object.fromEntries((initialUrl.targets ?? []).map((id) => [id, true])),
   }));
-  const [majorVisualization, setMajorVisualization] = useState<MajorVisualization>(initialUrl.majorView ?? 'boxes');
   useEffect(() => {
     if (!syncUrl || typeof window === 'undefined' || !window.location.pathname.startsWith('/projects/guitar/boxes')) return;
     const parent: BoxParent = selectedSkeletonMode ?? 'diatonic';
@@ -179,7 +176,6 @@ export default function BoxShapes({
       parent,
       mode,
       skeletonOnly: isMinorScaleFamily(scaleFamily) && !showStandaloneMinorTargets,
-      majorView: majorVisualization,
       progressions: showPracticePanel,
       chordNotes: showCheatSheetPanel,
       arpeggioColors: arpeggioColorsOnly,
@@ -195,7 +191,7 @@ export default function BoxShapes({
       window.history.replaceState(window.history.state, '', nextUrl);
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
-    showMinorTargets, showStandaloneMinorTargets, scaleFamily, majorVisualization,
+    showMinorTargets, showStandaloneMinorTargets, scaleFamily,
     showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly,
     singleTargetToneState, showRectangleAndStack, showIntervalLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
@@ -242,10 +238,8 @@ export default function BoxShapes({
   );
 
   const shapePatterns = useMemo(() => {
-    return generateBoxShapePatterns(effectiveScaleKey, activeScaleFamily, {
-      majorBoxCount: majorVisualization === 'five-boxes' ? 5 : 7,
-    });
-  }, [effectiveScaleKey, activeScaleFamily, majorVisualization]);
+    return generateBoxShapePatterns(effectiveScaleKey, activeScaleFamily);
+  }, [effectiveScaleKey, activeScaleFamily]);
 
   const displayPatterns = useMemo(
     () => getDisplayOrderedBoxPatterns(
@@ -353,7 +347,7 @@ export default function BoxShapes({
 
   const scaleFamilyLabel = minorMode ? `${minorMode.name} (5 boxes)`
     : minorDefinition ? `${minorDefinition.label} (5 boxes)` : activeScaleFamily === 'major'
-    ? majorVisualization === 'five-boxes' ? 'Major (5 boxes)' : 'Major (7 modes)'
+    ? 'Major (7 modes)'
     : tonalCenterMode === 'major'
       ? 'Major Pentatonic (5 boxes)'
       : 'Minor Pentatonic (5 boxes)';
@@ -461,8 +455,7 @@ export default function BoxShapes({
     return byPatternId;
   }, [displayPatterns, showNotesFromOtherPositions, showMinorTargets]);
 
-  const isMajorRouteView = scaleFamily === 'major' && majorVisualization === 'routes';
-  const shouldShowPracticePanels = !isMajorRouteView && (showPracticePanel || showCheatSheetPanel);
+  const shouldShowPracticePanels = showPracticePanel || showCheatSheetPanel;
   const shouldFloatCheatSheet =
     showCheatSheetPanel && floatingPanelPositions !== null && floatingPanelPositions.leftPanelLeft !== null;
   const shouldFloatProgressions =
@@ -643,11 +636,7 @@ export default function BoxShapes({
     : minorMode
     ? `${minorMode.rootName} ${minorMode.name} - 5 Box Shapes`
     : minorDefinition ? `${minorCenterKey} ${minorDefinition.label} - 5 Box Shapes` : scaleFamily === 'major'
-    ? majorVisualization === 'routes'
-      ? `${majorCenterKey} Major System - 21 Two-Octave Routes`
-      : majorVisualization === 'five-boxes'
-        ? `${majorCenterKey} Major System - 5 Box Shapes`
-        : `${majorCenterKey} Major System - 7 Modal Box Shapes`
+    ? `${majorCenterKey} Major System - 7 Modal Box Shapes`
     : `${tonalCenterMode === 'major' ? majorCenterKey : minorCenterKey} ${tonalCenterMode === 'major' ? 'Major' : 'Minor'} Pentatonic - 5 Box Shapes`;
 
   return (
@@ -664,7 +653,7 @@ export default function BoxShapes({
                 selectedKey={selectedMajorKey}
                 rootPitchClass={relativeMode ? displayRootPitchClass : undefined}
                 onSelectKey={onSelectedMajorKeyChange}
-                showSettingsButton={!isMajorRouteView}
+                showSettingsButton
                 isSettingsOpen={isSettingsOpen}
                 onSettingsToggle={() => setIsSettingsOpen((current) => !current)}
               />
@@ -673,7 +662,7 @@ export default function BoxShapes({
               Swipe sideways to choose from all twelve keys.
             </p>
 
-            {isSettingsOpen && !isMajorRouteView && (
+            {isSettingsOpen && (
               <div className="absolute top-24 right-0 z-50 w-64 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700">
                 <div className="px-3 py-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-500">
@@ -852,9 +841,7 @@ export default function BoxShapes({
             ref={controlsPanelRef}
             className="mx-auto w-full max-w-[1320px] rounded-xl bg-slate-900/45 p-4 shadow-lg ring-1 ring-white/10 backdrop-blur-sm"
           >
-            <div className={`grid gap-4 lg:items-start ${
-              scaleFamily === 'major' && !isMajorRouteView ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-            }`}>
+            <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
               <div className="flex flex-col items-center text-center">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                   Tonal Center
@@ -902,43 +889,6 @@ export default function BoxShapes({
                 <p className="mt-1 text-xs text-slate-400">{scaleFamilyLabel}</p>
               </div>
 
-              {scaleFamily === 'major' && (
-                <div className="flex flex-col items-center text-center">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Major View
-                  </p>
-                  <div className={SEGMENT_WRAPPER_CLASS}>
-                    <button
-                      type="button"
-                      onClick={() => setMajorVisualization('routes')}
-                      className={getSegmentButtonClass(majorVisualization === 'routes')}
-                    >
-                      21 Routes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMajorVisualization('boxes')}
-                      className={getSegmentButtonClass(majorVisualization === 'boxes')}
-                    >
-                      7 Boxes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMajorVisualization('five-boxes')}
-                      className={getSegmentButtonClass(majorVisualization === 'five-boxes')}
-                    >
-                      5 Boxes
-                    </button>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {majorVisualization === 'five-boxes'
-                      ? 'Five pentatonic positions with all seven scale tones'
-                      : 'Two-octave windows or complete positions'}
-                  </p>
-                </div>
-              )}
-
-              {!isMajorRouteView && (
               <div className="flex flex-col items-center text-center">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                   Panels
@@ -963,7 +913,6 @@ export default function BoxShapes({
                 </div>
                 <p className="mt-1 text-xs text-slate-400">Always available without opening a menu.</p>
               </div>
-              )}
             </div>
 
             {minorDefinition && scaleFamily !== 'pentatonic' && (
@@ -1113,10 +1062,6 @@ export default function BoxShapes({
           </section>
 
           <div>
-            {isMajorRouteView ? (
-              <MajorScaleRunExplorer selectedMajorKey={majorCenterKey} />
-            ) : (
-              <>
                 <div ref={fretboardsContainerRef} className="relative flex flex-col gap-1">
                 {displayPatterns.map((shapeData) => {
                 let patternForRender = shapeData.skeleton && !showMinorTargets
@@ -1558,8 +1503,6 @@ export default function BoxShapes({
                   />
                 )}
               </div>
-            )}
-              </>
             )}
           </div>
         </div>

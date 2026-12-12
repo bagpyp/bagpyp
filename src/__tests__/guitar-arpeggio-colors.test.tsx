@@ -41,7 +41,7 @@ it('keeps the fretboard colored while grayscaling only non-arpeggio notes and sh
 it('stores the new color setting in links and reads older arpeggio links', () => {
   const state: BoxViewUrlState = {
     key: 'G', center: 'major', parent: 'diatonic', mode: 'off', skeletonOnly: false,
-    majorView: 'boxes', progressions: false, chordNotes: false, arpeggioColors: true,
+    progressions: false, chordNotes: false, arpeggioColors: true,
     targets: [], shapes: true, labels: true, halos: true, rootFollowsMode: true,
     otherPositions: false,
   };

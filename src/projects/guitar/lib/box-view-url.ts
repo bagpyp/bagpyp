@@ -2,7 +2,6 @@ import { HEXATONIC_MODE_OPTIONS, SINGLE_TARGET_TONE_IDS, type SingleTargetToneId
 import { MINOR_MODE_NAMES } from './minor-modes';
 
 export type BoxParent = 'diatonic' | 'harmonic-minor' | 'melodic-minor';
-export type BoxMajorView = 'routes' | 'boxes' | 'five-boxes';
 
 export interface BoxViewUrlState {
   key: string;
@@ -10,7 +9,6 @@ export interface BoxViewUrlState {
   parent: BoxParent;
   mode: string;
   skeletonOnly: boolean;
-  majorView: BoxMajorView;
   progressions: boolean;
   chordNotes: boolean;
   arpeggioColors: boolean;
@@ -49,8 +47,6 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
       : mode === 'off' || getMinorModeIndex(selectedParent, mode) >= 0) view.mode = mode;
   }
   if (query.get('tones') === 'skeleton') view.skeletonOnly = true;
-  const majorView = query.get('view');
-  if (majorView === 'routes' || majorView === 'boxes' || majorView === 'five-boxes') view.majorView = majorView;
   const panels = query.get('panels')?.split(',') ?? [];
   view.progressions = panels.includes('progressions');
   view.chordNotes = panels.includes('chord-notes');
@@ -73,7 +69,6 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   if (state.parent !== 'diatonic') query.set('parent', state.parent);
   if (state.mode !== 'off' || state.parent !== 'diatonic') query.set('mode', state.mode);
   if (state.skeletonOnly) query.set('tones', 'skeleton');
-  if (state.majorView !== 'boxes') query.set('view', state.majorView);
   const panels = [state.progressions && 'progressions', state.chordNotes && 'chord-notes'].filter(Boolean);
   if (panels.length) query.set('panels', panels.join(','));
   if (state.arpeggioColors) query.set('arpeggio-colors', '1');

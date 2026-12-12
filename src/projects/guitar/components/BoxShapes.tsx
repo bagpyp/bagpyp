@@ -19,7 +19,7 @@ import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
 import MajorScaleRunExplorer from './MajorScaleRunExplorer';
-import { buildMelodicSixthStackConnections, buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
+import { buildMinorSixthStackConnections, buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
@@ -86,8 +86,10 @@ function buildBoxOverlays(shape: BoxShapePattern, majorCenterKey: string, showMi
     shape.skeleton?.majorCenterKey ?? majorCenterKey,
     shape.skeleton?.deformation
   );
-  return shape.family === 'melodic-minor' && showMinorTargets
-    ? [...overlays, ...buildMelodicSixthStackConnections(overlays, shape.pattern, getPitchClass(shape.keyRoot))]
+  return (shape.family === 'harmonic-minor' || shape.family === 'melodic-minor') && showMinorTargets
+    ? [...overlays, ...buildMinorSixthStackConnections(
+      overlays, shape.pattern, getPitchClass(shape.keyRoot), shape.family === 'harmonic-minor' ? 8 : 9
+    )]
     : overlays;
 }
 
@@ -133,7 +135,11 @@ export default function BoxShapes({
   const [minorModeIndex, setMinorModeIndex] = useState(() =>
     initialUrl.parent === 'harmonic-minor' || initialUrl.parent === 'melodic-minor'
       ? getMinorModeIndex(initialUrl.parent, initialUrl.mode ?? 'off') : 0);
-  const [showMinorTargets, setShowMinorTargets] = useState(!initialUrl.skeletonOnly && (!selectedSkeletonMode || minorModeIndex >= 0));
+  const [showStandaloneMinorTargets, setShowStandaloneMinorTargets] = useState(
+    scaleFamily === 'pentatonic' || !initialUrl.skeletonOnly
+  );
+  const showMinorTargets = scaleFamily === 'pentatonic' && selectedSkeletonMode
+    ? minorModeIndex >= 0 : showStandaloneMinorTargets;
   const minorDefinition = useMemo(
     () => isMinorScaleFamily(scaleFamily) ? getMinorScaleDefinition(scaleFamily)
       : scaleFamily === 'pentatonic' && selectedSkeletonMode
@@ -177,7 +183,7 @@ export default function BoxShapes({
       center: tonalCenterMode,
       parent,
       mode,
-      skeletonOnly: !showMinorTargets,
+      skeletonOnly: isMinorScaleFamily(scaleFamily) && !showStandaloneMinorTargets,
       majorView: majorVisualization,
       progressions: showPracticePanel,
       chordNotes: showCheatSheetPanel,
@@ -194,7 +200,8 @@ export default function BoxShapes({
       window.history.replaceState(window.history.state, '', nextUrl);
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
-    showMinorTargets, majorVisualization, showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly,
+    showMinorTargets, showStandaloneMinorTargets, scaleFamily, majorVisualization,
+    showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly,
     singleTargetToneState, showRectangleAndStack, showIntervalLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const controlsPanelRef = useRef<HTMLElement | null>(null);
@@ -516,7 +523,6 @@ export default function BoxShapes({
     }
     if (isMinorScaleFamily(modeId)) {
       setMinorModeIndex(-1);
-      setShowMinorTargets(false);
     }
     setHexatonicMode(modeId);
   };
@@ -981,7 +987,7 @@ export default function BoxShapes({
                   Ascending / jazz melodic minor in both directions. Classical descent uses natural minor.
                 </p>}
                 <button type="button" aria-pressed={showMinorTargets}
-                  onClick={() => setShowMinorTargets((current) => !current)}
+                  onClick={() => setShowStandaloneMinorTargets((current) => !current)}
                   className={getSegmentButtonClass(showMinorTargets)}>
                   Target tones
                 </button>
@@ -1014,11 +1020,11 @@ export default function BoxShapes({
                   <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10">
                     {selectedSkeletonMode ? <>
                       <button type="button" aria-pressed={minorModeIndex < 0}
-                        onClick={() => { setMinorModeIndex(-1); setShowMinorTargets(false); }}
+                        onClick={() => setMinorModeIndex(-1)}
                         className={getSegmentButtonClass(minorModeIndex < 0)}>Off</button>
                       {MINOR_MODE_NAMES[selectedSkeletonMode].map((name, index) => (
                         <button key={name} type="button" aria-pressed={minorModeIndex === index}
-                          onClick={() => { setMinorModeIndex(index); setShowMinorTargets(true); }}
+                          onClick={() => setMinorModeIndex(index)}
                           className={getSegmentButtonClass(minorModeIndex === index)}>{name}</button>
                       ))}
                     </> : <>
@@ -1058,11 +1064,6 @@ export default function BoxShapes({
                       <p>Parent skeleton {minorDefinition.skeletonIntervals.map((interval) => CHROMATIC_DEGREE_LABELS[interval].replace('b', '♭')).join(' · ')}
                         {' · Targets '}{minorDefinition.targetIntervals.map((interval) => CHROMATIC_DEGREE_LABELS[interval].replace('b', '♭')).join(' · ')}</p>
                       {minorModeIndex < 0 && <p className="text-xs text-slate-400">Five-note skeleton only. Choose a mode to add its two target tones.</p>}
-                      {minorModeIndex >= 0 && <button type="button" aria-pressed={!showMinorTargets}
-                        onClick={() => setShowMinorTargets((current) => !current)}
-                        className={getSegmentButtonClass(!showMinorTargets)}>
-                        {showMinorTargets ? 'Play skeleton only' : 'Show all seven notes'}
-                      </button>}
                       {selectedSkeletonMode === 'melodic-minor' && <p className="text-xs text-slate-400">Ascending melodic minor in both directions.</p>}
                     </div>
                   )}

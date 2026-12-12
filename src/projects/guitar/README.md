@@ -29,7 +29,7 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ### Minor scales in Box Shapes
 
-In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice plays the five-note parent skeleton; selecting a mode adds its target tones. **Play skeleton only** keeps the mode selected while displaying only its five skeleton notes. The circle of fifths selects the parent minor tonic.
+In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice plays the five-note parent skeleton; selecting a mode always adds both target tones to show all seven notes. The circle of fifths selects the parent minor tonic.
 
 The **Arpeggio colors only (')** display setting keeps the selected mode's arpeggio notes colored and shows other notes and shape overlays in black and white. The fretboard wood, strings, and inlays keep their normal colors. Press apostrophe to toggle the setting; all notes remain visible.
 
@@ -39,9 +39,9 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 | Harmonic minor | 1 ♭3 4 5 7 | 2, ♭6 |
 | Melodic minor | 1 ♭3 4 5 7 | 2, 6 |
 
-**Play skeleton only** switches between the skeleton and the full parent scale. Choosing a mode changes the tonic and degree labels while the skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
+Choosing a mode changes the tonic and degree labels while the skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
 
-In the full melodic minor view, thin blue lines connect each added sixth to the nearest blue stack vertex. These connections disappear with **Play skeleton only**.
+In the full harmonic or melodic minor view, thin blue lines connect each added sixth (♭6 or 6) to the nearest blue stack vertex. These connections disappear when the mode is **Off**.
 
 The progression panel suggests chords from the chosen mode's parent scale. The displayed melodic minor is the ascending / jazz form in both directions.
 

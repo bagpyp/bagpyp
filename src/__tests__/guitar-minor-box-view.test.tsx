@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import BoxShapes from '@/components/BoxShapes';
 import GuitarWorkbench from '@/components/GuitarWorkbench';
 import type { BoxScaleFamily } from '@/lib/guitar/box-shapes';
+import { getMinorMode, MINOR_MODE_NAMES } from '@/lib/guitar/minor-modes';
 import type { FretboardMarker, FretboardShapeOverlay } from '@/components/ScalePatternFretboard';
 
 jest.mock('@/components/CircleOfFifthsSelector', () => ({
@@ -55,20 +56,21 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor Skeleton - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 3, 5, 7, 11]);
-  fireEvent.click(screen.getByRole('button', { name: 'Harmonic Minor', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
+  expect(screen.queryByRole('button', { name: 'Play skeleton only' })).not.toBeInTheDocument();
   expect(screen.getByText('Heptatonic Modes')).toBeInTheDocument();
   expect(screen.getAllByTestId('box').every((box) => {
     const markers: FretboardMarker[] = JSON.parse(box.dataset.markers!);
     return markers.some((marker) => marker.stroke === '#fbbf24' && marker.positions.length > 0);
   })).toBe(true);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Play skeleton only' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expectScale([0, 3, 5, 7, 11]);
   fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
   expectScale([0, 3, 5, 7, 11]);
-  fireEvent.click(screen.getByRole('button', { name: 'Melodic Minor', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Melodic Minor$/ }));
   expectScale([0, 2, 3, 5, 7, 9, 11]);
   fireEvent.click(screen.getByRole('button', { name: 'Diatonic' }));
   fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
@@ -77,16 +79,19 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   expect(screen.getByRole('heading', { name: 'A Minor Pentatonic - 5 Box Shapes' })).toBeInTheDocument();
 });
 
-it('attaches each visible melodic-minor sixth to a blue stack', () => {
+it.each([
+  { family: 'Harmonic Minor', sixthPitchClass: 5 },
+  { family: 'Melodic Minor', sixthPitchClass: 6 },
+])('attaches each visible $family sixth to a blue stack', ({ family, sixthPitchClass }) => {
   render(<Workbench initialKey="C" />);
-  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
-  fireEvent.click(screen.getByRole('button', { name: /^Melodic Minor$/ }));
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${family} Raised`) }));
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${family}$`) }));
 
   for (const box of screen.getAllByTestId('box')) {
     const pattern: number[][] = JSON.parse(box.dataset.pattern!);
     const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
     const sixthPositions = pattern.flatMap((frets, stringIndex) => frets
-      .filter((fret) => ([4, 9, 2, 7, 11, 4][stringIndex] + fret) % 12 === 6)
+      .filter((fret) => ([4, 9, 2, 7, 11, 4][stringIndex] + fret) % 12 === sixthPitchClass)
       .map((fret) => `${stringIndex}:${fret}`));
     const stackPoints = new Set(overlays
       .filter(({ id }) => id === 'stack' || /^stack-\d+$/.test(id))
@@ -98,23 +103,39 @@ it('attaches each visible melodic-minor sixth to a blue stack', () => {
     connections.forEach(({ points }) => expect(stackPoints.has(points[0].join(':'))).toBe(true));
   }
 
-  fireEvent.click(screen.getByRole('button', { name: 'Play skeleton only' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   screen.getAllByTestId('box').forEach((box) => {
     const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
     expect(overlays.some(({ id }) => id.startsWith('stack-six-'))).toBe(false);
   });
 });
 
-it('enters harmonic minor from a major center and lets the five-note skeleton play alone', () => {
+it.each(['harmonic-minor', 'melodic-minor'] as const)(
+  'shows all seven notes in every %s heptatonic mode', (family) => {
+    render(<Workbench initialKey="C" />);
+    fireEvent.click(screen.getByRole('button', {
+      name: new RegExp(`${family === 'harmonic-minor' ? 'Harmonic' : 'Melodic'} Minor Raised`),
+    }));
+
+    MINOR_MODE_NAMES[family].forEach((name, index) => {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}$`) }));
+      const mode = getMinorMode(family, 'A', index);
+      expectScale([...mode.intervals].sort((a, b) => a - b), mode.rootPitchClass);
+      expect(screen.queryByRole('button', { name: 'Play skeleton only' })).not.toBeInTheDocument();
+    });
+  }
+);
+
+it('enters harmonic minor from a major center and returns to the skeleton with Off', () => {
   render(<Workbench initialKey="C" />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
   expectScale([0, 3, 5, 7, 11]);
   expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'Harmonic Minor', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
   expect(screen.getAllByText('Raised-seventh skeleton')).toHaveLength(2);
-  fireEvent.click(screen.getByRole('button', { name: 'Play skeleton only' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expectScale([0, 3, 5, 7, 11]);
   expect(screen.queryByText('Single-Note Targets')).not.toBeInTheDocument();
   expect(screen.getAllByTestId('box').every((box) => {
@@ -137,10 +158,11 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
   fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Lydian Dominant' }));
   expect(screen.getByRole('heading', { name: 'D Lydian Dominant - 5 Box Shapes' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Play skeleton only' }));
-  expectScale([0, 2, 6, 7, 10], 2);
+  expectScale([0, 2, 4, 6, 7, 9, 10], 2);
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  expectScale([0, 3, 5, 7, 11]);
   expect(baseGeometry()).toEqual(originalOverlays);
-  fireEvent.click(screen.getByRole('button', { name: 'Show all seven notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Lydian Dominant' }));
   expectScale([0, 2, 4, 6, 7, 9, 10], 2);
 });
 
@@ -154,10 +176,11 @@ it('shows Phrygian Dominant over the same harmonic-minor skeleton', () => {
   expect(screen.getByRole('heading', { name: 'E Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
   expect(screen.getByText('A Harmonic Minor → E Phrygian Dominant')).toBeInTheDocument();
   expect(screen.getByText(/Parent skeleton 1 · ♭3 · 4 · 5 · 7/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Play skeleton only' }));
+  expectScale([0, 1, 4, 5, 7, 8, 10], 4);
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expect(screen.getAllByTestId('box').map((box) => box.dataset.pattern)).toEqual(positions);
   expect(screen.getAllByTestId('box').map((box) => box.dataset.overlays)).toEqual(overlays);
-  expect(screen.getAllByTestId('box').every((box) => Number(box.dataset.root) === 4)).toBe(true);
+  expect(screen.getAllByTestId('box').every((box) => Number(box.dataset.root) === 9)).toBe(true);
 });
 
 it('selects minor tonics directly and spells the leading tone correctly', () => {
@@ -184,25 +207,37 @@ it('keeps other-position notes inside the selected skeleton when targets are hid
   });
 });
 
-it('restores the key, parent, mode, and skeleton view from a shareable URL', () => {
+it('restores the key, parent, and full mode from a shareable URL', () => {
   window.history.replaceState(null, '', '/projects/guitar/boxes/pentatonic');
   const first = render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic"
     syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
   expect(window.location.search).toContain('parent=harmonic-minor');
   expect(window.location.search).toContain('mode=off');
+  expect(window.location.search).not.toContain('tones=skeleton');
   fireEvent.click(screen.getByRole('button', { name: 'Phrygian Dominant' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Play skeleton only' }));
   fireEvent.click(screen.getByRole('button', { name: 'Choose F#' }));
   expect(window.location.search).toContain('key=F%23');
   expect(window.location.search).toContain('mode=phrygian-dominant');
-  expect(window.location.search).toContain('tones=skeleton');
+  expect(window.location.search).not.toContain('tones=skeleton');
   first.unmount();
 
   render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic"
     syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
   expect(screen.getByRole('heading', { name: 'C# Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Phrygian Dominant' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('button', { name: 'Show all seven notes' })).toBeInTheDocument();
+  expectScale([0, 1, 4, 5, 7, 8, 10], 1);
+  window.history.replaceState(null, '', '/');
+});
+
+it('shows all seven notes when an older mode URL requests the skeleton', () => {
+  window.history.replaceState(null, '',
+    '/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=harmonic-minor&mode=phrygian-dominant&tones=skeleton');
+  render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic"
+    syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
+
+  expect(screen.getByRole('heading', { name: 'E Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
+  expectScale([0, 1, 4, 5, 7, 8, 10], 4);
+  expect(window.location.search).not.toContain('tones=skeleton');
   window.history.replaceState(null, '', '/');
 });

@@ -2,7 +2,8 @@ import type { BoxScaleFamily } from './box-shapes';
 import type { HexatonicModeId, TonalCenterMode } from './target-tones';
 import { getNoteName, getPitchClass } from './box-shapes';
 import { getChordNotes, type ChordType } from './chord-types';
-import { isMinorScaleFamily, type MinorScaleFamily } from './minor-scales';
+import { isMinorScaleFamily, spellMinorScaleNotes, type MinorScaleFamily } from './minor-scales';
+import { nameToPc } from './core';
 import { getMinorMode } from './minor-modes';
 
 export interface ProgressionRecommendationContext {
@@ -971,9 +972,13 @@ export function getPracticeProgressions(
   if (isMinorScaleFamily(context.scaleFamily)) {
     if (context.minorModeIndex && context.parentMinorKey) {
       const mode = getMinorMode(context.scaleFamily, context.parentMinorKey, context.minorModeIndex);
+      const notes = spellMinorScaleNotes(mode.rootName, mode.intervals);
       const chordAtDegree = (degree: number) => {
+        // Keep the mode's spelling (e.g. B♭ in A Dorian ♭2) where playback supports it.
+        const note = nameToPc(notes[degree]) === mode.pitchClasses[degree]
+          ? notes[degree] : getNoteName(mode.pitchClasses[degree]);
         if (context.scaleFamily === 'melodic-minor' && context.minorModeIndex === 6 && degree === 0) {
-          return `${getNoteName(mode.rootPitchClass)}7b5`;
+          return `${note}7b5`;
         }
         const intervals = mode.intervals;
         const root = intervals[degree];
@@ -984,7 +989,7 @@ export function getPracticeProgressions(
           : third === 3 && fifth === 7 ? seventh === 11 ? 'mMaj7' : 'm7'
           : third === 3 && fifth === 6 ? seventh === 9 ? 'dim7' : 'm7b5'
           : third === 4 && fifth === 8 ? 'aug' : '';
-        return `${getNoteName((mode.rootPitchClass + root) % 12)}${quality}`;
+        return `${note}${quality}`;
       };
       const tonic = chordAtDegree(0);
       return [1, 3].map((degree) => ({

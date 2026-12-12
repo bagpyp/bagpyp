@@ -125,22 +125,12 @@ export function getPitchClass(noteName: string): number {
   const index = NOTE_NAMES.indexOf(normalized);
   if (index !== -1) return index;
 
-  const flatMap: Record<string, string> = {
-    Db: 'C#',
-    Eb: 'D#',
-    Fb: 'E',
-    Gb: 'F#',
-    Ab: 'G#',
-    Bb: 'A#',
-    Cb: 'B',
-    'E#': 'F',
-    'B#': 'C',
-  };
-
-  const sharp = flatMap[normalized];
-  if (sharp) return NOTE_NAMES.indexOf(sharp);
-
-  return 0;
+  // A transposed parent can have a double accidental, e.g. Ebb for Db Altered.
+  const match = /^([A-G])(#{1,2}|b{1,2})$/.exec(normalized);
+  if (!match) return 0;
+  const [, letter, accidental] = match;
+  const shift = accidental.startsWith('#') ? accidental.length : -accidental.length;
+  return (NOTE_NAMES.indexOf(letter) + shift + 12) % 12;
 }
 
 export function getNoteName(pitchClass: number): string {
@@ -931,7 +921,7 @@ function generateMinorBoxes(
     sourcePattern = sourcePattern.map((frets) => frets.map((fret) => fret + octaveShift));
     skeletonPattern = deformSkeletonPattern(sourcePattern, deformation);
 
-    const openEFirstBox = keyRoot === 'E' && template.shapeNumber === 1
+    const openEFirstBox = rootPitchClass === STANDARD_TUNING_PCS[0] && template.shapeNumber === 1
       && (family === 'harmonic-minor' || placeSixthBeforeSeventh);
     const pattern = skeletonPattern.map((frets, stringIndex) => {
       // The nut rules out fret -1 on G and D. Reach for F♯ on D and,

@@ -29,7 +29,7 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ### Minor scales in Box Shapes
 
-In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice plays the five-note parent skeleton; selecting a mode always adds both target tones to show all seven notes. The circle of fifths selects the parent minor tonic.
+In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice shows the five-note parent skeleton. Selecting a mode adds both target tones to show all seven notes.
 
 The **Arpeggio colors only (')** display setting keeps the selected mode's arpeggio notes colored and shows other notes and shape overlays in black and white. The fretboard wood, strings, and inlays keep their normal colors. Press apostrophe to toggle the setting; all notes remain visible.
 
@@ -39,7 +39,11 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 | Harmonic minor | 1 ♭3 4 5 7 | 2, ♭6 |
 | Melodic minor | 1 ♭3 4 5 7 | 2, 6 |
 
-With **Root follows mode** on, the fretboard uses the selected mode's tonic and degree labels. Turn it off to measure intervals from the parent minor tonic while practicing the selected mode's arpeggios and progressions. The skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
+With **Root follows mode** on, the circle of fifths selects the parent minor tonic. Switching modes keeps the parent scale and box geometry fixed. The tonic and degree labels rotate. For example, A melodic minor gives B Dorian ♭2.
+
+With **Root follows mode** off, switching modes keeps a relative minor/major pair. A major tonic triad selects the major key. Minor, diminished and augmented triads select the minor key. For E minor / G major, Phrygian Dominant, Lydian ♯2, Lydian Dominant and Mixolydian ♭6 use G. The other ten modes use E. The fretboard, arpeggio colors and practice chords use the parent scale that supplies the selected mode. For example, A Dorian ♭2 uses G melodic minor.
+
+Amber rings mark the parent’s raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
 
 Harmonic minor places the ♭6 one fret to the right of the blue stack's 5. Melodic minor places the 6 two frets to the left of the stack's 7 where that fret exists. Both use note markers without connector lines.
 
@@ -47,7 +51,7 @@ The progression panel suggests chords from the chosen mode's parent scale. The d
 
 Direct routes: `/projects/guitar/boxes/natural-minor`, `/projects/guitar/boxes/harmonic-minor`, and `/projects/guitar/boxes/melodic-minor`.
 
-Box Shapes links store the selected key, tonal center, parent family, mode, skeleton view, panel visibility, target tones, and visual controls in URL query parameters. For example, `/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=harmonic-minor&mode=phrygian-dominant&tones=skeleton` opens A harmonic minor's five-note skeleton with E Phrygian Dominant selected.
+Box Shapes links store the selected key, tonal center, parent family, mode, skeleton view, panel visibility, target tones, and visual controls in URL query parameters. For example, `/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=melodic-minor&mode=dorian-flat-2&root-follows-mode=0` opens A Dorian ♭2. The stored key identifies the minor side of the pair.
 
 ### Run locally
 

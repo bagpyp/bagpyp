@@ -25,7 +25,11 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
     data-overlays={JSON.stringify(shapeOverlays)} data-others={JSON.stringify(otherPositionNotes)} />,
 }));
 jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/PracticeProgressionsPanel', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/PracticeProgressionsPanel', () => ({
+  __esModule: true,
+  default: ({ tonalKey, progressions }: { tonalKey: string; progressions: { chordNames: string }[] }) =>
+    <div data-testid="progressions" data-tonic={tonalKey}>{progressions[0]?.chordNames}</div>,
+}));
 
 function Workbench({ initialFamily = 'pentatonic', initialKey = 'C' }: { initialFamily?: BoxScaleFamily; initialKey?: string }) {
   const [key, setKey] = useState(initialKey);
@@ -250,6 +254,68 @@ it('restores the key, parent, and full mode from a shareable URL', () => {
   expect(screen.getByRole('heading', { name: 'C# Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Phrygian Dominant' })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 1, 4, 5, 7, 8, 10], 1);
+  window.history.replaceState(null, '', '/');
+});
+
+it.each([
+  { family: 'harmonic-minor', button: 'Harmonic Minor', roots: 'EEEEGGE' },
+  { family: 'melodic-minor', button: 'Melodic Minor', roots: 'EEEGGEE' },
+] as const)('keeps the E/G pair while changing $family modes with root following off', ({ family, button, roots }) => {
+  render(<Workbench initialKey="G" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Root follows mode' }));
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${button} Raised`) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Progressions' }));
+  MINOR_MODE_NAMES[family].forEach((name, index) => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    const root = roots[index];
+    expect(screen.getByRole('heading', { name: `${root} ${name} - 5 Box Shapes` })).toBeInTheDocument();
+    expectScale(getMinorMode(family, 'E', index).intervals, root === 'E' ? 4 : 7);
+    const panel = screen.getByTestId('progressions');
+    expect(panel).toHaveAttribute('data-tonic', root);
+    expect(panel.textContent).toMatch(new RegExp(`^${root}`));
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  expectScale([0, 3, 5, 7, 11], 4);
+});
+
+it('keeps the chosen key on the active side of the pair for both circle clicks and keyboard shortcuts', () => {
+  render(<Workbench initialKey="G" />);
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+  click(/Harmonic Minor Raised/);
+  click('Settings');
+  fireEvent.click(screen.getByRole('switch', { name: 'Root follows mode' }));
+  click('Phrygian Dominant');
+  click('Choose F#');
+  expectScale([0, 1, 4, 5, 7, 8, 10], 6);
+  click('Locrian ♮6');
+  expectScale([0, 1, 3, 5, 6, 9, 10], 3);
+  click('Lydian ♯2');
+  fireEvent.keyDown(document, { key: 'g' });
+  expectScale([0, 3, 4, 6, 7, 9, 11], 7);
+  click(/Melodic Minor Raised/);
+  expectScale([0, 2, 3, 5, 7, 9, 11], 4);
+});
+
+it('opens a fixed A Dorian ♭2 link with G melodic minor shapes, targets and chords', () => {
+  const url = '/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=melodic-minor&mode=dorian-flat-2&panels=progressions&root-follows-mode=0';
+  window.history.replaceState(null, '', url);
+  render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+  expect(screen.getByText('G Melodic Minor → A Dorian ♭2')).toBeInTheDocument();
+  expectScale([0, 1, 3, 5, 7, 9, 10], 9);
+  expect(screen.getByTestId('progressions')).toHaveTextContent('Am7 Bbaug Am7 Bbaug');
+  const box = screen.getAllByTestId('box')[0];
+  const markers: FretboardMarker[] = JSON.parse(box.dataset.markers!);
+  const tuning = [4, 9, 2, 7, 11, 4];
+  const pitches = (marker: FretboardMarker) =>
+    [...new Set(marker.positions.map(([s, f]) => (tuning[s] + f) % 12))];
+  expect(markers.filter(marker => marker.variant === 'vibe').map(pitches)).toEqual([[9], [4]]);
+  expect(pitches(markers.find(marker => marker.stroke === '#fbbf24')!)).toEqual([6]);
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByText('Show interval labels'));
+  expect(JSON.parse(box.dataset.labels!)).toEqual({ 0: 'C', 2: 'D', 4: 'E', 6: 'F#', 7: 'G', 9: 'A', 10: 'Bb' });
+  expect(window.location.search).toContain('key=A&center=minor');
+  expect(window.location.search).toContain('root-follows-mode=0');
   window.history.replaceState(null, '', '/');
 });
 

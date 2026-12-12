@@ -1,5 +1,5 @@
 import { generateBoxShapePatterns, getDisplayOrderedBoxPatterns, getPitchClass } from '@/lib/guitar/box-shapes';
-import { buildPentatonicShapeOverlays } from '@/lib/guitar/pentatonic-shape-overlays';
+import { buildMinorSixthStackConnections, buildPentatonicShapeOverlays } from '@/lib/guitar/pentatonic-shape-overlays';
 import { deformSkeletonPosition, getMinorScaleDefinition, spellMinorScaleNotes } from '@/lib/guitar/minor-scales';
 import { getChordCheatSheetData, getPracticeProgressions } from '@/lib/guitar/progression-recommendations';
 
@@ -58,6 +58,37 @@ it.each(keys)('shares a raised-seventh skeleton across %s harmonic and melodic m
   const harmonic = generateBoxShapePatterns(key, 'harmonic-minor');
   const melodic = generateBoxShapePatterns(key, 'melodic-minor');
   harmonic.forEach((box, index) => expect(box.skeleton!.pattern).toEqual(melodic[index].skeleton!.pattern));
+});
+
+it.each(keys)('places the %s melodic sixth to the right of each blue-stack fifth', (key) => {
+  const root = getPitchClass(key);
+  generateBoxShapePatterns(key, 'melodic-minor').forEach((box) => {
+    const skeleton = box.skeleton!;
+    const overlays = buildPentatonicShapeOverlays(
+      skeleton.sourcePattern, skeleton.majorCenterKey, skeleton.deformation
+    );
+    const stackFifths = overlays
+      .filter(({ id }) => id === 'stack' || /^stack-\d+$/.test(id))
+      .flatMap(({ points }) => points.slice(0, -1))
+      .filter(([stringIndex, fret]) => stringIndex >= 0 && stringIndex < 6
+        && (tuning[stringIndex] + fret - root + 24) % 12 === 7);
+    expect(stackFifths.length).toBeGreaterThan(0);
+    stackFifths.forEach(([stringIndex, fifthFret]) => {
+      expect(box.pattern[stringIndex]).toContain(fifthFret + 2);
+    });
+  });
+});
+
+it('attaches the new A melodic sixth beside the blue-stack fifth', () => {
+  const box = generateBoxShapePatterns('A', 'melodic-minor')[0];
+  const skeleton = box.skeleton!;
+  const overlays = buildPentatonicShapeOverlays(
+    skeleton.sourcePattern, skeleton.majorCenterKey, skeleton.deformation
+  );
+  const connections = buildMinorSixthStackConnections(overlays, box.pattern, getPitchClass('A'), 9);
+  expect(box.pattern[1]).toContain(9);
+  expect(connections.map(({ points }) => points)).toContainEqual([[1, 7], [1, 9]]);
+  expect(connections.map(({ points }) => points)).toContainEqual([[2, 6], [4, 7]]);
 });
 
 it.each(keys)('re-anchors %s melodic minor to an unchanged conventional pentatonic', (key) => {

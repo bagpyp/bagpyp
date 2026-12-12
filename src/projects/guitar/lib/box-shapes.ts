@@ -912,6 +912,19 @@ function generateMinorBoxes(
       );
       return [...new Set([...frets, ...targets])].sort((a, b) => a - b);
     });
+    if (family === 'melodic-minor' && strategy === 'deformed') {
+      // Keep the sixth next to the fifth in each blue stack, even when it
+      // falls two frets beyond that string's five-note skeleton window.
+      skeletonPattern.forEach((frets, stringIndex) => {
+        frets.forEach((fret) => {
+          const interval = (STANDARD_TUNING_PCS[stringIndex] + fret - rootPitchClass + 12) % 12;
+          if (interval === 7 && fret + 2 <= MAX_FRET && !pattern[stringIndex].includes(fret + 2)) {
+            pattern[stringIndex].push(fret + 2);
+          }
+        });
+        pattern[stringIndex].sort((a, b) => a - b);
+      });
+    }
     return recalculateShapeDerivedFields({
       ...template,
       id: `${family}-${strategy}-${template.shapeNumber}`,

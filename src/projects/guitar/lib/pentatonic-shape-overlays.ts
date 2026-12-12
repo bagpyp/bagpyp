@@ -797,7 +797,10 @@ export function buildMinorSixthStackConnections(
     .map((fret): [number, number] => [stringIndex, fret]));
 
   return sixthPositions.map(([stringIndex, fret], index) => {
-    const closest = stackVertices.reduce((best, vertex) => {
+    // Same-fret vertical lines disappear behind the intervening note circles.
+    // Use a stack vertex at another fret so some blue line remains visible.
+    const visibleVertices = stackVertices.filter(([, vertexFret]) => vertexFret !== fret);
+    const closest = (visibleVertices.length > 0 ? visibleVertices : stackVertices).reduce((best, vertex) => {
       const distance = (vertex[0] - stringIndex) ** 2 + ((vertex[1] - fret) * 3) ** 2;
       const bestDistance = (best[0] - stringIndex) ** 2 + ((best[1] - fret) * 3) ** 2;
       return distance < bestDistance ? vertex : best;

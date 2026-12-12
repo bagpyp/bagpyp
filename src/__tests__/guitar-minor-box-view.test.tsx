@@ -100,7 +100,10 @@ it.each([
 
     expect(sixthPositions.length).toBeGreaterThan(0);
     expect(new Set(connections.map(({ points }) => points[1].join(':')))).toEqual(new Set(sixthPositions));
-    connections.forEach(({ points }) => expect(stackPoints.has(points[0].join(':'))).toBe(true));
+    connections.forEach(({ points }) => {
+      expect(stackPoints.has(points[0].join(':'))).toBe(true);
+      expect(points[0][1]).not.toBe(points[1][1]);
+    });
   }
 
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));

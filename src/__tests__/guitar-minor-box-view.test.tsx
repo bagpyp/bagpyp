@@ -51,6 +51,18 @@ function expectScale(intervals: number[], root = 9) {
   });
 }
 
+it('collapses the whole box controls panel and restores the current selection', () => {
+  render(<Workbench />);
+  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dorian ♭2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Hide box controls' }));
+  expect(screen.queryByRole('button', { name: 'Dorian ♭2' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Progressions' })).toBeNull();
+  expect(screen.getAllByTestId('box')).toHaveLength(5);
+  fireEvent.click(screen.getByRole('button', { name: 'Show box controls' }));
+  expect(screen.getByRole('button', { name: 'Dorian ♭2' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('changes from the relative pentatonic pair to three parallel minor scales', () => {
   render(<Workbench />);
   // Hidden pentatonic target and mode choices must not leak into the new scales.

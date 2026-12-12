@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   deformParallelMinorBoxes,
   getBoxPositionLabel,
@@ -166,6 +166,8 @@ export default function BoxShapes({
     [scaleFamily, selectedSkeletonMode]
   );
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [showBoxControls, setShowBoxControls] = useState(true);
+  const boxControlsId = useId();
   const [showRectangleAndStack, setShowRectangleAndStack] = useState(initialUrl.shapes ?? true);
   const [showIntervalLabels, setShowIntervalLabels] = useState(initialUrl.labels ?? true);
   const [showPositionLabels, setShowPositionLabels] = useState(initialUrl.positionLabels ?? true);
@@ -674,6 +676,7 @@ export default function BoxShapes({
     tonalCenterMode,
     hexatonicMode,
     displayPatterns.length,
+    showBoxControls,
   ]);
 
   const title = selectedSkeletonMode && minorModeIndex < 0
@@ -859,8 +862,23 @@ export default function BoxShapes({
 
           <section
             ref={controlsPanelRef}
-            className="mx-auto w-full max-w-[1320px] rounded-xl bg-slate-900/45 p-4 shadow-lg ring-1 ring-white/10 backdrop-blur-sm"
+            className={`relative mx-auto w-full max-w-[1320px] rounded-xl bg-slate-900/45 shadow-lg ring-1 ring-white/10 backdrop-blur-sm ${showBoxControls ? 'p-4 pt-10' : 'h-10'}`}
           >
+            <button
+              type="button"
+              aria-expanded={showBoxControls}
+              aria-controls={boxControlsId}
+              aria-label={showBoxControls ? 'Hide box controls' : 'Show box controls'}
+              title={showBoxControls ? 'Hide box controls' : 'Show box controls'}
+              onClick={() => setShowBoxControls(current => !current)}
+              className="absolute right-1 top-0 flex h-10 items-center gap-2 rounded-md px-3 text-xs text-slate-300 hover:bg-slate-700/60 focus-visible:outline focus-visible:outline-sky-400"
+            >
+              {!showBoxControls && <span>Show box controls</span>}
+              <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-4 w-4 ${showBoxControls ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <div id={boxControlsId} hidden={!showBoxControls}>
             <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
               <div className="flex flex-col items-center text-center">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -1085,6 +1103,7 @@ export default function BoxShapes({
                 </div>}
               </div>
             )}
+            </div>
           </section>
 
           <div>

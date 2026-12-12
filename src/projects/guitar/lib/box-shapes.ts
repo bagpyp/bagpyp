@@ -931,10 +931,15 @@ function generateMinorBoxes(
     sourcePattern = sourcePattern.map((frets) => frets.map((fret) => fret + octaveShift));
     skeletonPattern = deformSkeletonPattern(sourcePattern, deformation);
 
+    const openEFirstBox = keyRoot === 'E' && template.shapeNumber === 1
+      && (family === 'harmonic-minor' || placeSixthBeforeSeventh);
     const pattern = skeletonPattern.map((frets, stringIndex) => {
+      // The nut rules out fret -1 on G and D. Reach for F♯ on D and,
+      // in melodic minor only, C♯ on A. Harmonic minor's C stays at fret 3.
+      const reachFourthFret = openEFirstBox && (stringIndex === 1 || stringIndex === 2);
       const targets = collectScaleFretsForString(
         stringIndex, rootPitchClass, definition.targetIntervals,
-        Math.max(0, frets[0] - 1), Math.min(MAX_FRET, frets[frets.length - 1] + 1)
+        Math.max(0, frets[0] - 1), reachFourthFret ? 4 : Math.min(MAX_FRET, frets[frets.length - 1] + 1)
       );
       // The target window already includes harmonic minor's ♭6 beside the 5.
       // Only melodic minor needs the extra reach to play the 6 before the 7.

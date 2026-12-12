@@ -74,6 +74,27 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   expect(screen.getByRole('heading', { name: 'A Minor Pentatonic - 5 Box Shapes' })).toBeInTheDocument();
 });
 
+it.each([
+  { family: 'Melodic Minor', aString: [0, 2, 4] },
+  { family: 'Harmonic Minor', aString: [0, 2, 3] },
+])('completes open E $family position 1 at the fourth fret', ({ family, aString }) => {
+  render(<Workbench initialKey="G" />);
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${family} Raised`) }));
+  const firstBox = () => screen.getAllByTestId('box')[0].dataset;
+  const { pattern, markers, overlays } = firstBox();
+  const frets: number[][] = JSON.parse(pattern!);
+  const targets: FretboardMarker[] = JSON.parse(markers!);
+  const positions = targets.filter(marker => marker.variant === 'vibe').flatMap(marker => marker.positions);
+  expect(frets[1]).toEqual(aString);
+  expect(frets[2]).toEqual([1, 2, 4]); // D♯, E, F♯
+  expect(positions).toContainEqual([1, aString[2]]);
+  expect(positions).toContainEqual([2, 4]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  expect(JSON.parse(firstBox().pattern!).slice(1, 3)).toEqual([[0, 2], [1, 2]]);
+  expect(firstBox().overlays).toEqual(overlays);
+});
+
 it('keeps the open A harmonic minor box playable without sixth connectors', () => {
   render(<Workbench />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));

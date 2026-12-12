@@ -725,6 +725,70 @@ export function getBoxScaleFamilyOptions(): BoxScaleFamilyOption[] {
   ];
 }
 
+export function deformParallelMinorBoxes(
+  boxes: BoxShapePattern[],
+  anchorKey: string,
+  anchorIntervals: number[],
+  pitchClasses: number[],
+) {
+  const root = getPitchClass(anchorKey);
+  const intervals = pitchClasses.map(pc => (pc - root + 12) % 12).sort((a, b) => a - b);
+  const rotations = intervals.map((_, offset) => anchorIntervals.map((degree, index) =>
+    (intervals[(index + offset) % intervals.length] - degree + 18) % 12 - 6
+  ));
+  const distance = (shifts: number[]) => Math.max(...shifts.map(Math.abs));
+  const total = (shifts: number[]) => shifts.reduce((sum, shift) => sum + Math.abs(shift), 0);
+  // Match the scales in pitch order. Use the smallest maximum fret movement,
+  // then keep as many of the original notes in place as possible.
+  rotations.sort((a, b) => distance(a) - distance(b) || total(a) - total(b));
+  const shifts = new Map(anchorIntervals.map((interval, index) => [interval, rotations[0][index]]));
+  const moveInterval = (interval: number) => interval + (shifts.get(interval) ?? 0);
+  const bounded = (fret: number) => fret >= 0 && fret <= MAX_FRET;
+
+  return {
+    moveInterval,
+    boxes: boxes.map(box => {
+      const skeleton = box.skeleton!;
+      const deformation = {
+        rootPitchClass: root,
+        degreeShifts: Object.fromEntries([0, 3, 5, 7, 10].map(interval => [
+          interval,
+          moveInterval(interval === 10 ? 11 : interval) - interval,
+        ])),
+      };
+      const pattern = box.pattern.map((frets, string) => frets.map(fret =>
+        fret + (shifts.get((pitchClassAtPosition(string, fret) - root + 12) % 12) ?? 0)
+      ).filter(bounded));
+      const present = new Set(pattern.flatMap((frets, string) => frets.map(fret => pitchClassAtPosition(string, fret))));
+      // An open string cannot move below the nut. If that removes the only
+      // instance of a scale tone, put it on the closest string within reach.
+      for (const pitch of pitchClasses.filter(pc => !present.has(pc))) {
+        const candidates = box.pattern.flatMap((_, string) =>
+          findFretsForPitchClassOnString(string, pitch).map(fret => ({
+            string,
+            fret,
+            distance: Math.max(box.windowStart - fret, fret - box.windowEnd, 0),
+          }))
+        );
+        candidates.sort((a, b) => a.distance - b.distance || a.fret - b.fret);
+        const note = candidates[0];
+        pattern[note.string].push(note.fret);
+        if (note.string === 0 || note.string === 5) pattern[5 - note.string].push(note.fret);
+      }
+
+      return recalculateShapeDerivedFields({
+        ...box,
+        pattern: pattern.map(frets => frets.sort((a, b) => a - b)),
+        skeleton: {
+          ...skeleton,
+          pattern: deformSkeletonPattern(skeleton.sourcePattern, deformation).map(frets => frets.filter(bounded)),
+          deformation,
+        },
+      }, root);
+    }),
+  };
+}
+
 export function getDisplayOrderedBoxPatterns(
   patterns: BoxShapePattern[],
   family: BoxScaleFamily,

@@ -464,7 +464,13 @@ export default function ScalePatternFretboard({
         {shapeOverlays.map((overlay) => {
           const points = overlay.points
             .map(([stringPosition, fret]) => {
-              const xPos = getRenderedXForFret(fret);
+              // Extend out-of-range vertices past the wood so the clip path
+              // trims the polygon without drawing a playable note there.
+              const xPos = fret < 0
+                ? getRenderedXForFret(0) + fret * fretYPositions[1]
+                : fret > numFrets
+                  ? DIMENSIONS.viewBoxWidth + (fret - numFrets) * (fretYPositions[numFrets] - fretYPositions[numFrets - 1])
+                  : getRenderedXForFret(fret);
               const yPos = getOverlayY(stringPosition);
               return `${xPos},${yPos}`;
             })

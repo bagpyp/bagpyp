@@ -43,7 +43,7 @@ With **Root follows mode** on, the circle of fifths selects the parent minor ton
 
 With **Root follows mode** off, switching modes keeps a relative minor/major pair. A major tonic triad selects the major key. Minor, diminished and augmented triads select the minor key. For E minor / G major, Phrygian Dominant, Lydian ♯2, Lydian Dominant and Mixolydian ♭6 use G. The other ten modes use E. The fretboard, arpeggio colors and practice chords use the parent scale that supplies the selected mode. For example, A Dorian ♭2 uses G melodic minor.
 
-Amber rings mark the parent’s raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
+In parallel mode practice, each position starts from the selected minor key’s box. The skeleton and targets shift locally to fit the mode. A note that would fall below the nut is skipped, and any missing scale tone is added at the nearest playable fret for that box. Amber rings mark raised sevenths that stay in place. The raised-seventh skeleton is a teaching extension of minor pentatonic.
 
 Harmonic minor places the ♭6 one fret to the right of the blue stack's 5. Melodic minor places the 6 two frets to the left of the stack's 7 where that fret exists. Both use note markers without connector lines.
 

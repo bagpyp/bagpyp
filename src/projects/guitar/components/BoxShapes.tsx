@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  deformParallelMinorBoxes,
   getBoxPositionLabel,
   getDisplayOrderedBoxPatterns,
   getPitchClass,
@@ -268,7 +269,8 @@ export default function BoxShapes({
   const selectKey = useCallback((key: string) => {
     onSelectedMajorKeyChange(parallelMode?.hasMajorTriad ? getRelativeMinorKeyFromMajor(key) : key);
   }, [onSelectedMajorKeyChange, parallelMode]);
-  const effectiveScaleKey = minorMode?.parentKey ?? (scaleFamily === 'major' ? majorCenterKey : minorCenterKey);
+  const effectiveScaleKey = (parallelMode ? minorCenterKey : minorMode?.parentKey)
+    ?? (scaleFamily === 'major' ? majorCenterKey : minorCenterKey);
   const activeScaleFamily = useMemo<BoxScaleFamily>(
     () => selectedSkeletonMode && scaleFamily === 'pentatonic' ? selectedSkeletonMode
       : scaleFamily === 'major' || isMinorScaleFamily(scaleFamily) ? scaleFamily : 'pentatonic',
@@ -279,7 +281,7 @@ export default function BoxShapes({
     return generateBoxShapePatterns(effectiveScaleKey, activeScaleFamily);
   }, [effectiveScaleKey, activeScaleFamily]);
 
-  const displayPatterns = useMemo(
+  const orderedPatterns = useMemo(
     () => getDisplayOrderedBoxPatterns(
       shapePatterns,
       activeScaleFamily,
@@ -289,6 +291,13 @@ export default function BoxShapes({
     ),
     [shapePatterns, activeScaleFamily, tonalCenterMode, majorCenterKey]
   );
+  const parallelShapes = useMemo(
+    () => parallelMode && minorDefinition
+      ? deformParallelMinorBoxes(orderedPatterns, effectiveScaleKey, minorDefinition.intervals, parallelMode.pitchClasses)
+      : null,
+    [parallelMode, minorDefinition, orderedPatterns, effectiveScaleKey]
+  );
+  const displayPatterns = parallelShapes?.boxes ?? orderedPatterns;
 
   const fretboardMode = minorMode ?? (useRelativeMode ? getRelativeHeptatonicMode(legacyMode, majorCenterKey) : null);
   const tonalCenterKey = tonalCenterMode === 'major' ? majorCenterKey : minorCenterKey;
@@ -307,7 +316,7 @@ export default function BoxShapes({
     () => minorDefinition ? (showMinorTargets ? minorDefinition.targetIntervals.map((interval) => {
       const toneId = interval === 2 ? 'majorSecond' : interval === 8 ? 'flatSix'
         : interval === 9 ? 'majorSixth' : interval === 11 ? 'majorSeventh' : 'majorThird';
-      const pitchClass = (getPitchClass(effectiveScaleKey) + interval) % 12;
+      const pitchClass = (getPitchClass(effectiveScaleKey) + (parallelShapes?.moveInterval(interval) ?? interval) + 12) % 12;
       return {
         pitchClass,
         intervalFromTonalCenter: (pitchClass - displayRootPitchClass + 12) % 12,
@@ -325,7 +334,7 @@ export default function BoxShapes({
       minorCenterKey,
       { relativeMode: useRelativeMode, intervalRootPitchClass: displayRootPitchClass }
     ),
-    [minorDefinition, showMinorTargets, singleTargetToneState, legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey, effectiveScaleKey, useRelativeMode, displayRootPitchClass]
+    [minorDefinition, showMinorTargets, singleTargetToneState, legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey, effectiveScaleKey, useRelativeMode, displayRootPitchClass, parallelShapes]
   );
 
   const visibleTargetToneByPitchClass = useMemo(
@@ -349,9 +358,10 @@ export default function BoxShapes({
   const pitchClassLabels = useMemo(() => {
     if (!showIntervalLabels) {
       if (minorDefinition) {
-        const names = spellMinorScaleNotes(effectiveScaleKey, minorDefinition.intervals);
+        const parentKey = minorMode?.parentKey ?? effectiveScaleKey;
+        const names = spellMinorScaleNotes(parentKey, minorDefinition.intervals);
         return Object.fromEntries(minorDefinition.intervals.map((interval, index) => [
-          (getPitchClass(effectiveScaleKey) + interval) % 12, names[index],
+          (getPitchClass(parentKey) + interval) % 12, names[index],
         ]));
       }
       return undefined;
@@ -367,7 +377,7 @@ export default function BoxShapes({
       labels[pitchClass] = fretboardMode.degreeLabels[index];
     });
     return labels;
-  }, [showIntervalLabels, displayRootPitchClass, fretboardMode, minorDefinition, effectiveScaleKey]);
+  }, [showIntervalLabels, displayRootPitchClass, fretboardMode, minorDefinition, effectiveScaleKey, minorMode]);
 
   const singleTargetToneOptions = useMemo(
     () => SINGLE_TARGET_TONE_CONFIGS.map((config) => {
@@ -1134,7 +1144,7 @@ export default function BoxShapes({
                     markers.push({ positions, stroke: tone.palette.inner, variant: 'vibe',
                       vibePalette: tone.palette, preferFlatName: tone.preferFlatName });
                   });
-                  if (shapeData.skeleton.deformation.degreeShifts[10]) {
+                  if (shapeData.skeleton.deformation.degreeShifts[10] === 1) {
                     const positions: [number, number][] = [];
                     shapeData.skeleton.pattern.forEach((frets, stringIndex) => frets.forEach((fret) => {
                       if ((getPitchClassAtPosition(stringIndex, fret) - getPitchClass(effectiveScaleKey) + 12) % 12 === 11) {

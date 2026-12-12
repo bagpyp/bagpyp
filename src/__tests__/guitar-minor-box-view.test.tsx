@@ -266,11 +266,21 @@ it.each([
   fireEvent.click(screen.getByRole('switch', { name: 'Root follows mode' }));
   fireEvent.click(screen.getByRole('button', { name: new RegExp(`${button} Raised`) }));
   fireEvent.click(screen.getByRole('button', { name: 'Progressions' }));
+  const bounds = () => screen.getAllByTestId('box').map(box => {
+    const frets = (JSON.parse(box.dataset.pattern!) as number[][]).flat();
+    return [Math.min(...frets), Math.max(...frets)];
+  });
+  const anchorBounds = bounds();
   MINOR_MODE_NAMES[family].forEach((name, index) => {
     fireEvent.click(screen.getByRole('button', { name }));
     const root = roots[index];
     expect(screen.getByRole('heading', { name: `${root} ${name} - 5 Box Shapes` })).toBeInTheDocument();
     expectScale(getMinorMode(family, 'E', index).intervals, root === 'E' ? 4 : 7);
+    bounds().forEach(([first, last], box) => {
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(first - anchorBounds[box][0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(last - anchorBounds[box][1])).toBeLessThanOrEqual(1);
+    });
     const panel = screen.getByTestId('progressions');
     expect(panel).toHaveAttribute('data-tonic', root);
     expect(panel.textContent).toMatch(new RegExp(`^${root}`));
@@ -297,7 +307,7 @@ it('keeps the chosen key on the active side of the pair for both circle clicks a
   expectScale([0, 2, 3, 5, 7, 9, 11], 4);
 });
 
-it('opens a fixed A Dorian ♭2 link with G melodic minor shapes, targets and chords', () => {
+it('opens A Dorian ♭2 with local changes to the A melodic minor shapes', () => {
   const url = '/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=melodic-minor&mode=dorian-flat-2&panels=progressions&root-follows-mode=0';
   window.history.replaceState(null, '', url);
   render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
@@ -309,8 +319,10 @@ it('opens a fixed A Dorian ♭2 link with G melodic minor shapes, targets and ch
   const tuning = [4, 9, 2, 7, 11, 4];
   const pitches = (marker: FretboardMarker) =>
     [...new Set(marker.positions.map(([s, f]) => (tuning[s] + f) % 12))];
-  expect(markers.filter(marker => marker.variant === 'vibe').map(pitches)).toEqual([[9], [4]]);
-  expect(pitches(markers.find(marker => marker.stroke === '#fbbf24')!)).toEqual([6]);
+  expect(markers.filter(marker => marker.variant === 'vibe').map(pitches)).toEqual([[10], [6]]);
+  // Preserve the open A box and drop its raised seventh by one fret.
+  expect(JSON.parse(box.dataset.pattern!)[2]).toContain(0);
+  expect(markers.some(marker => marker.stroke === '#fbbf24')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByText('Show interval labels'));
   expect(JSON.parse(box.dataset.labels!)).toEqual({ 0: 'C', 2: 'D', 4: 'E', 6: 'F#', 7: 'G', 9: 'A', 10: 'Bb' });

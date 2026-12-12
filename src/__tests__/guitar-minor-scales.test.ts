@@ -60,20 +60,25 @@ it.each(keys)('shares a raised-seventh skeleton across %s harmonic and melodic m
   harmonic.forEach((box, index) => expect(box.skeleton!.pattern).toEqual(melodic[index].skeleton!.pattern));
 });
 
-it.each(keys)('places the %s melodic sixth two frets before each playable blue stack seventh', (key) => {
-  const root = getPitchClass(key);
-  generateBoxShapePatterns(key, 'melodic-minor').forEach((box) => {
-    const skeleton = box.skeleton!;
-    const overlays = buildPentatonicShapeOverlays(
-      skeleton.sourcePattern, skeleton.majorCenterKey, skeleton.deformation
-    );
-    const stackSevenths = overlays
-      .filter(({ id }) => id === 'stack' || /^stack-\d+$/.test(id))
-      .flatMap(({ points }) => points.slice(0, -1))
-      .filter(([stringIndex, fret]) => stringIndex >= 0 && stringIndex < 6 && fret >= 2
-        && (tuning[stringIndex] + fret - root + 24) % 12 === 11);
-    stackSevenths.forEach(([stringIndex, seventhFret]) => {
-      expect(box.pattern[stringIndex]).toContain(seventhFret - 2);
+describe.each([
+  { family: 'harmonic-minor', fretGap: 3 },
+  { family: 'melodic-minor', fretGap: 2 },
+] as const)('$family sixth placement', ({ family, fretGap }) => {
+  it.each(keys)('places the %s sixth before each blue stack seventh when the fret exists', (key) => {
+    const root = getPitchClass(key);
+    generateBoxShapePatterns(key, family).forEach((box) => {
+      const skeleton = box.skeleton!;
+      const overlays = buildPentatonicShapeOverlays(
+        skeleton.sourcePattern, skeleton.majorCenterKey, skeleton.deformation
+      );
+      const stackSevenths = overlays
+        .filter(({ id }) => id === 'stack' || /^stack-\d+$/.test(id))
+        .flatMap(({ points }) => points.slice(0, -1))
+        .filter(([stringIndex, fret]) => stringIndex >= 0 && stringIndex < 6 && fret >= fretGap
+          && (tuning[stringIndex] + fret - root + 24) % 12 === 11);
+      stackSevenths.forEach(([stringIndex, seventhFret]) => {
+        expect(box.pattern[stringIndex]).toContain(seventhFret - fretGap);
+      });
     });
   });
 });

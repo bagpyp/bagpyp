@@ -79,35 +79,23 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   expect(screen.getByRole('heading', { name: 'A Minor Pentatonic - 5 Box Shapes' })).toBeInTheDocument();
 });
 
-it('attaches each visible harmonic minor flat sixth to a blue stack', () => {
-  render(<Workbench initialKey="C" />);
+it('keeps the open A harmonic minor box playable without sixth connectors', () => {
+  render(<Workbench />);
   fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
   fireEvent.click(screen.getByRole('button', { name: /^Harmonic Minor$/ }));
 
-  for (const box of screen.getAllByTestId('box')) {
-    const pattern: number[][] = JSON.parse(box.dataset.pattern!);
+  const boxes = screen.getAllByTestId('box');
+  const openBox = boxes.find((box) => {
     const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
-    const sixthPositions = pattern.flatMap((frets, stringIndex) => frets
-      .filter((fret) => ([4, 9, 2, 7, 11, 4][stringIndex] + fret) % 12 === 5)
-      .map((fret) => `${stringIndex}:${fret}`));
-    const stackPoints = new Set(overlays
-      .filter(({ id }) => id === 'stack' || /^stack-\d+$/.test(id))
-      .flatMap(({ points }) => points.slice(0, -1).map(([stringIndex, fret]) => `${stringIndex}:${fret}`)));
-    const connections = overlays.filter(({ id }) => id.startsWith('stack-six-'));
-
-    expect(sixthPositions.length).toBeGreaterThan(0);
-    expect(new Set(connections.map(({ points }) => points[1].join(':')))).toEqual(new Set(sixthPositions));
-    connections.forEach(({ points }) => {
-      expect(stackPoints.has(points[0].join(':'))).toBe(true);
-      expect(points[0][1]).not.toBe(points[1][1]);
-    });
-  }
-
-  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
-  screen.getAllByTestId('box').forEach((box) => {
-    const overlays: FretboardShapeOverlay[] = JSON.parse(box.dataset.overlays!);
-    expect(overlays.some(({ id }) => id.startsWith('stack-six-'))).toBe(false);
+    return overlays.some(({ id, points }) => id === 'stack' && points.some(([string, fret]) => string === 3 && fret === 1));
   });
+  expect(openBox).toBeDefined();
+  const pattern: number[][] = JSON.parse(openBox!.dataset.pattern!);
+  expect(pattern[3]).toEqual([1, 2]); // G string: G♯ and A
+  expect(pattern[2]).toContain(3); // D string: F below the open box's G♯
+  expectScale([0, 2, 3, 5, 7, 8, 11]);
+  expect(boxes.map((box) => box.dataset.overlays)).toEqual(skeletonOverlays);
 });
 
 it('places the A melodic sixth before the blue stack seventh without adding connector lines', () => {

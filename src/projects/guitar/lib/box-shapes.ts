@@ -895,7 +895,8 @@ function generateMinorBoxes(
   const definition = getMinorScaleDefinition(family, strategy);
   const skeletonTonic = getNoteName((rootPitchClass + definition.skeletonTonicOffset) % 12);
   const deformation = { rootPitchClass, degreeShifts: definition.degreeShifts };
-  const placeSixthBeforeSeventh = family === 'melodic-minor' && strategy === 'deformed';
+  const sixthToSeventh = family === 'harmonic-minor' ? 3
+    : family === 'melodic-minor' && strategy === 'deformed' ? 2 : 0;
   const seventhPitchClass = (rootPitchClass + 11) % 12;
 
   // Transpose complete E-minor templates before folding octaves. Generating at
@@ -912,11 +913,11 @@ function generateMinorBoxes(
         stringIndex, rootPitchClass, definition.targetIntervals,
         Math.max(0, frets[0] - 1), Math.min(MAX_FRET, frets[frets.length - 1] + 1)
       );
-      // The sixth is two frets before the seventh, which can put it outside
-      // the usual target window on this string. A seventh at fret 1 has no such slot.
-      const sixths = placeSixthBeforeSeventh ? frets
-        .filter((fret) => fret >= 2 && (STANDARD_TUNING_PCS[stringIndex] + fret) % 12 === seventhPitchClass)
-        .map((fret) => fret - 2) : [];
+      // The sixth before the raised seventh can fall outside the target window.
+      // Near the nut, that pitch may only be available on another string.
+      const sixths = sixthToSeventh > 0 ? frets
+        .filter((fret) => fret >= sixthToSeventh && (STANDARD_TUNING_PCS[stringIndex] + fret) % 12 === seventhPitchClass)
+        .map((fret) => fret - sixthToSeventh) : [];
       return [...new Set([...frets, ...targets, ...sixths])].sort((a, b) => a - b);
     });
     return recalculateShapeDerivedFields({

@@ -777,3 +777,36 @@ export function buildPentatonicShapeOverlays(
     }),
   })) : overlays;
 }
+
+/** Attach each added melodic-minor sixth to the nearest visible blue stack vertex. */
+export function buildMelodicSixthStackConnections(
+  overlays: PentatonicShapeOverlay[],
+  pattern: number[][],
+  minorRootPitchClass: number
+): PentatonicShapeOverlay[] {
+  const stackVertices = overlays
+    .filter(({ id }) => id === 'stack' || id.startsWith('stack-'))
+    .flatMap(({ points }) => points.slice(0, -1))
+    .filter(([stringIndex]) => stringIndex >= 0 && stringIndex < 6);
+  if (stackVertices.length === 0) return [];
+
+  const sixthPitchClass = (minorRootPitchClass + 9) % 12;
+  const sixthPositions = pattern.flatMap((frets, stringIndex) => frets
+    .filter((fret) => pitchClassAtPosition(stringIndex, fret) === sixthPitchClass)
+    .map((fret): [number, number] => [stringIndex, fret]));
+
+  return sixthPositions.map(([stringIndex, fret], index) => {
+    const closest = stackVertices.reduce((best, vertex) => {
+      const distance = (vertex[0] - stringIndex) ** 2 + ((vertex[1] - fret) * 3) ** 2;
+      const bestDistance = (best[0] - stringIndex) ** 2 + ((best[1] - fret) * 3) ** 2;
+      return distance < bestDistance ? vertex : best;
+    });
+    return {
+      id: `stack-six-${index + 1}`,
+      points: [closest, [stringIndex, fret]],
+      stroke: '#3b82f6',
+      strokeWidth: 3.5,
+      opacity: 0.9,
+    };
+  });
+}

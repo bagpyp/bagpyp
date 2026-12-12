@@ -19,7 +19,7 @@ import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
 import MajorScaleRunExplorer from './MajorScaleRunExplorer';
-import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
+import { buildMelodicSixthStackConnections, buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
@@ -80,12 +80,15 @@ function getSegmentButtonClass(isActive: boolean): string {
     : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700/70 hover:text-slate-100'}`;
 }
 
-function buildBoxOverlays(shape: BoxShapePattern, majorCenterKey: string) {
-  return buildPentatonicShapeOverlays(
+function buildBoxOverlays(shape: BoxShapePattern, majorCenterKey: string, showMinorTargets: boolean) {
+  const overlays = buildPentatonicShapeOverlays(
     shape.skeleton?.sourcePattern ?? shape.pattern,
     shape.skeleton?.majorCenterKey ?? majorCenterKey,
     shape.skeleton?.deformation
   );
+  return shape.family === 'melodic-minor' && showMinorTargets
+    ? [...overlays, ...buildMelodicSixthStackConnections(overlays, shape.pattern, getPitchClass(shape.keyRoot))]
+    : overlays;
 }
 
 function getChordRootPitchClassFromSymbol(symbol: string | null): number | null {
@@ -1139,7 +1142,7 @@ export default function BoxShapes({
                   };
                 }[] = [];
                 const focusedShapeOverlays = (activeScaleFamily === 'pentatonic' || isMinorFamily) && showRectangleAndStack
-                  ? buildBoxOverlays(shapeData, majorCenterKey)
+                  ? buildBoxOverlays(shapeData, majorCenterKey, showMinorTargets)
                   : [];
                 const faintOtherShapeOverlays = (activeScaleFamily === 'pentatonic' || isMinorFamily)
                   && showRectangleAndStack
@@ -1147,7 +1150,7 @@ export default function BoxShapes({
                   ? displayPatterns
                     .filter((otherShape) => otherShape.id !== shapeData.id)
                     .flatMap((otherShape) => (
-                      buildBoxOverlays(otherShape, majorCenterKey).map((overlay, overlayIndex) => ({
+                      buildBoxOverlays(otherShape, majorCenterKey, showMinorTargets).map((overlay, overlayIndex) => ({
                         ...overlay,
                         id: `other-${otherShape.id}-${overlay.id}-${overlayIndex}`,
                         strokeWidth: Math.max(1.4, (overlay.strokeWidth ?? 2.5) - 0.9),

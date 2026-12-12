@@ -41,6 +41,8 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 
 **Play skeleton only** switches between the skeleton and the full parent scale. Choosing a mode changes the tonic and degree labels while the skeleton notes and red rectangle / blue stack vertices stay fixed. Amber rings mark the raised seventh. The raised-seventh skeleton is a teaching extension of minor pentatonic.
 
+In the full melodic minor view, thin blue lines connect each added sixth to the nearest blue stack vertex. These connections disappear with **Play skeleton only**.
+
 The progression panel suggests chords from the chosen mode's parent scale. The displayed melodic minor is the ascending / jazz form in both directions.
 
 Direct routes: `/projects/guitar/boxes/natural-minor`, `/projects/guitar/boxes/harmonic-minor`, and `/projects/guitar/boxes/melodic-minor`.

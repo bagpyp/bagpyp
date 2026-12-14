@@ -807,6 +807,8 @@ export function getDisplayOrderedBoxPatterns(
           [6, 1, 2, 3, 4, 5],
         ]
       : [
+          // Prefer the earlier box when it fits intact at the nut (C minor: CAGED).
+          [3, 4, 5, 1, 2],
           [4, 5, 1, 2, 3],
           [5, 1, 2, 3, 4],
         ];

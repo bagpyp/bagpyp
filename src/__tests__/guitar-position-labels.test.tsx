@@ -28,3 +28,10 @@ it.each(['harmonic-minor', 'melodic-minor'] as const)('uses the displayed tonic 
   expect(shapes.map(shape => getBoxPositionLabel(shape, 9)?.form)).toEqual(['E', 'D', 'C', 'A', 'G']);
   expect(getBoxPositionLabel(shapes[0], 0)).toEqual({ number: 1, form: 'G' });
 });
+
+it('starts C minor at the C shape and keeps the CAGED forms with positions 34512', () => {
+  render(<BoxShapes selectedMajorKey="C" onSelectedMajorKeyChange={jest.fn()} />);
+  fireEvent.keyDown(document, { key: 'm' });
+  expect(screen.getAllByRole('img', { name: /^Position / }).map(badge => badge.getAttribute('aria-label')))
+    .toEqual(['3C', '4A', '5G', '1E', '2D'].map(([number, form]) => `Position ${number}, ${form} shape`));
+});

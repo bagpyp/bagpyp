@@ -425,7 +425,7 @@ describe('box shape generation', () => {
     }
   });
 
-  it('starts C minor pentatonic/blues from higher boxes too', () => {
+  it('starts C minor pentatonic/blues at box 3 in open position', () => {
     const cPent = getDisplayOrderedBoxPatterns(
       generateBoxShapePatterns('C', 'pentatonic'),
       'pentatonic'
@@ -435,8 +435,10 @@ describe('box shape generation', () => {
       'blues'
     );
 
-    expect(cPent.slice(0, 2).map((box) => box.shapeNumber)).toEqual([4, 5]);
-    expect(cBlues.slice(0, 2).map((box) => box.shapeNumber)).toEqual([4, 5]);
+    expect(cPent.map((box) => box.shapeNumber)).toEqual([3, 4, 5, 1, 2]);
+    expect(cPent[0].pattern).toEqual([[1, 3], [1, 3], [1, 3], [0, 3], [1, 4], [1, 3]]);
+    expect(cPent.every((box, index) => index === 0 || box.windowStart >= cPent[index - 1].windowStart)).toBe(true);
+    expect(cBlues.map((box) => box.shapeNumber)).toEqual([3, 4, 5, 1, 2]);
   });
 
   it('starts experimental C blues from 4, 5, then 6', () => {

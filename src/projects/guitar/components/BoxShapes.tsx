@@ -583,6 +583,15 @@ export default function BoxShapes({
       }
 
       const key = e.key;
+      if ((key === 'm' || key === 'M') && scaleFamily === 'pentatonic') {
+        // Select a parallel mode directly; the center control follows without
+        // converting the tonic to its relative major or minor.
+        onSelectedMajorKeyChange(progressionRootKey);
+        setTonalCenterMode(key === 'm' ? 'minor' : 'major');
+        setHexatonicMode(key === 'm' ? 'aeolian' : 'ionian');
+        e.preventDefault();
+        return;
+      }
       if (key === "'" && scaleFamily === 'pentatonic') {
         if (!e.repeat) setArpeggioColorsOnly((current) => !current);
         e.preventDefault();
@@ -618,7 +627,7 @@ export default function BoxShapes({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectKey, scaleFamily]);
+  }, [selectKey, scaleFamily, onSelectedMajorKeyChange, progressionRootKey]);
 
   useEffect(() => {
     if (!shouldShowPracticePanels) {
@@ -892,6 +901,7 @@ export default function BoxShapes({
                   <button
                     type="button"
                     onClick={() => handleTonalCenterChange('minor')}
+                    aria-pressed={tonalCenterMode === 'minor'}
                     className={getSegmentButtonClass(tonalCenterMode === 'minor')}
                   >
                     Minor
@@ -899,6 +909,7 @@ export default function BoxShapes({
                   <button
                     type="button"
                     onClick={() => handleTonalCenterChange('major')}
+                    aria-pressed={tonalCenterMode === 'major'}
                     className={getSegmentButtonClass(tonalCenterMode === 'major')}
                   >
                     Major
@@ -907,6 +918,9 @@ export default function BoxShapes({
                 <p className="mt-1 text-xs text-slate-400">
                   {isMinorFamily && !parallelMode ? 'Circle selects the minor tonic' : `Relative pair: ${minorCenterKey} minor / ${majorCenterKey} major`}
                 </p>
+                {scaleFamily === 'pentatonic' && <p className="mt-1 text-xs text-slate-400">
+                  Same tonic: m for minor (Aeolian), Shift+M for major (Ionian).
+                </p>}
               </div>
 
               <div className="flex flex-col items-center text-center">
@@ -1022,6 +1036,7 @@ export default function BoxShapes({
                           key={modeOption.id}
                           type="button"
                           onClick={() => handleHeptatonicModeSelection(modeOption.id)}
+                          aria-pressed={isActive}
                           className={getSegmentButtonClass(isActive)}
                           title={useRelativeMode ? `${modeOption.label} from ${majorCenterKey} major` : modeOption.description}
                         >

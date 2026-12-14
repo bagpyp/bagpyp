@@ -51,6 +51,68 @@ function expectScale(intervals: number[], root = 9) {
   });
 }
 
+it.each([false, true])('switches between C minor and C major with m/M, with root following %s', (rootFollowsMode) => {
+  const url = `/projects/guitar/boxes/pentatonic?key=C&center=minor&mode=aeolian&arpeggio-colors=1&root-follows-mode=${Number(rootFollowsMode)}`;
+  window.history.replaceState(null, '', url);
+  try {
+    render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+    expectScale([0, 2, 3, 5, 7, 8, 10], 0);
+
+    fireEvent.keyDown(document, { key: 'M', shiftKey: true });
+    expectScale([0, 2, 4, 5, 7, 9, 11], 0);
+    expect(screen.getByRole('button', { name: 'Ionian' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Major', pressed: true })).toBeInTheDocument();
+    expect(window.location.search).toContain('key=C&mode=ionian');
+    expect(new URLSearchParams(window.location.search).has('center')).toBe(false); // Major is the URL default.
+    expect(window.location.search).toContain('arpeggio-colors=1');
+
+    // Selecting the current mode again must leave it selected.
+    fireEvent.keyDown(document, { key: 'M' });
+    expectScale([0, 2, 4, 5, 7, 9, 11], 0);
+    fireEvent.keyDown(document, { key: 'm' });
+    expectScale([0, 2, 3, 5, 7, 8, 10], 0);
+    expect(screen.getByRole('button', { name: 'Aeolian' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Minor', pressed: true })).toBeInTheDocument();
+    expect(window.location.search).toContain('key=C&center=minor&mode=aeolian');
+
+    fireEvent.keyDown(document, { key: 'M', ctrlKey: true });
+    fireEvent.keyDown(document, { key: 'M', metaKey: true });
+    fireEvent.keyDown(document, { key: 'M', altKey: true });
+    const input = document.createElement('input');
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: 'M' });
+    input.remove();
+    expect(window.location.search).toContain('key=C&center=minor&mode=aeolian');
+
+    // The existing tonal-center buttons still select the relative key.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Major', pressed: false })[0]);
+    expect(new URLSearchParams(window.location.search).get('key')).toBe('Eb');
+    expect(new URLSearchParams(window.location.search).has('center')).toBe(false);
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('keeps the open C-position Locrian targets above the nut', () => {
+  const url = '/projects/guitar/boxes/pentatonic?key=C&center=minor&mode=locrian&root-follows-mode=0';
+  window.history.replaceState(null, '', url);
+  try {
+    render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+    const firstBox = screen.getAllByTestId('box')[0];
+    const pattern: number[][] = JSON.parse(firstBox.dataset.pattern!);
+    const markers: FretboardMarker[] = JSON.parse(firstBox.dataset.markers!);
+    expect(pattern[3]).toEqual([0, 3]); // Borrow the unreachable G-string F# onto D instead.
+    expect(pattern[2]).toContain(4);
+    expect(markers.flatMap(marker => marker.positions)).toContainEqual([2, 4]);
+    screen.getAllByTestId('box').forEach(box => {
+      const frets: number[][] = JSON.parse(box.dataset.pattern!);
+      expect(frets.flat().every(fret => fret >= 0 && fret <= 24)).toBe(true);
+    });
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
 it('collapses the whole box controls panel and restores the current selection', () => {
   render(<Workbench />);
   fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));

@@ -1155,7 +1155,9 @@ export default function BoxShapes({
                     Each position stays fixed. Roots at the edge may have just one shape.
                   </p>}
                 </div>}
-                <div ref={fretboardsContainerRef} className="relative flex flex-col gap-1">
+                <div ref={fretboardsContainerRef} className={isPracticeOrdering
+                  ? 'relative columns-1 gap-5 min-[2000px]:columns-2'
+                  : 'relative flex flex-col gap-1'}>
                 {fretboardEntries.map(({ shape: shapeData, step }, stepIndex) => {
                 let patternForRender = shapeData.skeleton && !showMinorTargets
                   ? shapeData.skeleton.pattern : shapeData.pattern;
@@ -1503,7 +1505,7 @@ export default function BoxShapes({
                 }
 
                 return (
-                  <div key={step?.id ?? shapeData.id} className={step ? 'mt-4 rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
+                  <div key={step?.id ?? shapeData.id} className={step ? 'mb-4 break-inside-avoid rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
                   {step && <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-slate-300">
                     <span className="font-semibold text-sky-200">{stepIndex + 1}. String {6 - step.stringIndex} · {progressionRootKey} at {step.rootFret === 0 ? 'open string' : `fret ${step.rootFret}`}</span>
                     <span>{step.direction === 'behind' ? 'Behind the root' : 'Toward the bridge'}{step.rootFret === 0 && ' · Open-string start'}</span>

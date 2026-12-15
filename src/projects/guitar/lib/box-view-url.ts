@@ -12,6 +12,7 @@ export interface BoxViewUrlState {
   progressions: boolean;
   chordNotes: boolean;
   arpeggioColors: boolean;
+  practiceOrdering?: boolean;
   targets: SingleTargetToneId[];
   shapes: boolean;
   labels: boolean;
@@ -52,6 +53,7 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   view.progressions = panels.includes('progressions');
   view.chordNotes = panels.includes('chord-notes');
   view.arpeggioColors = query.get('arpeggio-colors') === '1' || query.get('arpeggios') === '1';
+  view.practiceOrdering = query.get('practice-ordering') === '1';
   view.targets = (query.get('targets')?.split(',') ?? []).filter(
     (id): id is SingleTargetToneId => (SINGLE_TARGET_TONE_IDS as readonly string[]).includes(id)
   );
@@ -74,6 +76,7 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   const panels = [state.progressions && 'progressions', state.chordNotes && 'chord-notes'].filter(Boolean);
   if (panels.length) query.set('panels', panels.join(','));
   if (state.arpeggioColors) query.set('arpeggio-colors', '1');
+  if (state.practiceOrdering) query.set('practice-ordering', '1');
   if (state.targets.length) query.set('targets', state.targets.join(','));
   if (!state.shapes) query.set('shapes', '0');
   if (!state.labels) query.set('labels', '0');

@@ -21,6 +21,7 @@ import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
 import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
+import { getPracticeBoxSequence } from '../lib/practice-ordering';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
@@ -174,6 +175,7 @@ export default function BoxShapes({
   const [showRootHalos, setShowRootHalos] = useState(initialUrl.halos ?? true);
   const [rootFollowsMode, setRootFollowsMode] = useState(initialUrl.rootFollowsMode ?? true);
   const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
+  const [practiceOrdering, setPracticeOrdering] = useState(initialUrl.practiceOrdering ?? false);
   const [panelVisibility, setPanelVisibility] = useState<Partial<Record<BoxScaleFamily, BoxPanelVisibility>>>(() => ({
     [scaleFamily]: { progressions: initialUrl.progressions ?? false, chordNotes: initialUrl.chordNotes ?? false },
   }));
@@ -208,6 +210,7 @@ export default function BoxShapes({
       progressions: showPracticePanel,
       chordNotes: showCheatSheetPanel,
       arpeggioColors: arpeggioColorsOnly,
+      practiceOrdering,
       targets: SINGLE_TARGET_TONE_CONFIGS.filter(({ id }) => singleTargetToneState[id]).map(({ id }) => id),
       shapes: showRectangleAndStack,
       labels: showIntervalLabels,
@@ -222,7 +225,7 @@ export default function BoxShapes({
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
     showMinorTargets, showStandaloneMinorTargets, scaleFamily,
-    showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly,
+    showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly, practiceOrdering,
     singleTargetToneState, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const controlsPanelRef = useRef<HTMLElement | null>(null);
@@ -343,6 +346,18 @@ export default function BoxShapes({
     () => new Map(visibleTargetTones.map((tone) => [tone.pitchClass, tone])),
     [visibleTargetTones]
   );
+
+  const practiceSteps = useMemo(() => practiceOrdering && scaleFamily === 'pentatonic'
+    ? getPracticeBoxSequence(displayPatterns, displayRootPitchClass, {
+      rootIsTarget: visibleTargetToneByPitchClass.has(displayRootPitchClass),
+      skeletonOnly: !showMinorTargets,
+    }) : [],
+  [practiceOrdering, scaleFamily, displayPatterns, displayRootPitchClass, visibleTargetToneByPitchClass, showMinorTargets]);
+  const isPracticeOrdering = practiceOrdering && scaleFamily === 'pentatonic';
+  const practiceRootCount = new Set(practiceSteps.map(step => `${step.stringIndex}-${step.rootFret}`)).size;
+  const fretboardEntries = isPracticeOrdering
+    ? practiceSteps.map(step => ({ shape: step.shape, step }))
+    : displayPatterns.map(shape => ({ shape, step: null }));
 
   const modeLockedSingleTargetToneIds = useMemo(
     () => getModeLockedSingleTargetToneIds(legacyMode, majorCenterKey, minorCenterKey, useRelativeMode),
@@ -1122,11 +1137,31 @@ export default function BoxShapes({
           </section>
 
           <div>
+                {scaleFamily === 'pentatonic' && <div className="mb-5 flex flex-col items-center gap-2 text-center">
+                  <button type="button" aria-pressed={practiceOrdering}
+                    onClick={() => setPracticeOrdering(current => !current)}
+                    className={`min-h-[52px] rounded-xl border px-7 py-3 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300 ${practiceOrdering
+                      ? 'border-sky-300 bg-sky-500 text-slate-950 shadow-lg shadow-sky-950/40'
+                      : 'border-sky-700 bg-slate-800 text-sky-100 hover:bg-sky-900'}`}>
+                    Practice ordering
+                    <span aria-hidden="true" className="ml-3 text-sm">{practiceOrdering ? 'On' : 'Off'}</span>
+                  </button>
+                  <p className="text-sm text-slate-300">
+                    {isPracticeOrdering
+                      ? `String 6 → 1 · Behind the root, then toward the bridge · ${practiceRootCount} roots · ${practiceSteps.length} fretboards`
+                      : 'Practice the existing shapes around each root, from string 6 to string 1.'}
+                  </p>
+                  {isPracticeOrdering && <p className="text-xs text-slate-400">
+                    Each position stays fixed. Roots at the edge may have just one shape.
+                  </p>}
+                </div>}
                 <div ref={fretboardsContainerRef} className="relative flex flex-col gap-1">
-                {displayPatterns.map((shapeData) => {
+                {fretboardEntries.map(({ shape: shapeData, step }, stepIndex) => {
                 let patternForRender = shapeData.skeleton && !showMinorTargets
                   ? shapeData.skeleton.pattern : shapeData.pattern;
                 const markers: FretboardMarker[] = [];
+                if (step) markers.push({ positions: [[step.stringIndex, step.rootFret]],
+                  stroke: '#7dd3fc', strokeWidth: 3, ringOffset: 9 });
                 const ghostNotes: {
                   stringIdx: number;
                   fret: number;
@@ -1468,6 +1503,11 @@ export default function BoxShapes({
                 }
 
                 return (
+                  <div key={step?.id ?? shapeData.id} className={step ? 'mt-4 rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
+                  {step && <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-slate-300">
+                    <span className="font-semibold text-sky-200">{stepIndex + 1}. String {6 - step.stringIndex} · {progressionRootKey} at {step.rootFret === 0 ? 'open string' : `fret ${step.rootFret}`}</span>
+                    <span>{step.direction === 'behind' ? 'Behind the root' : 'Toward the bridge'}{step.rootFret === 0 && ' · Open-string start'}</span>
+                  </p>}
                   <ScalePatternFretboard
                     key={`${scaleFamily}-${selectedMajorKey}-${effectiveScaleKey}-${shapeData.id}`}
                     title={shapeData.label}
@@ -1488,6 +1528,7 @@ export default function BoxShapes({
                     titlePlacement="left"
                     showTitle={scaleFamily === 'major'}
                   />
+                  </div>
                 );
                 })}
               </div>

@@ -87,6 +87,25 @@ it('counts the roots separately from boards when open G has only a bridge-side s
   expect(JSON.parse(boards()[6].dataset.pattern!)[3]).toEqual([0, 2]);
 });
 
+it('lets you choose two columns independently and saves the layout in shared links', () => {
+  const first = open(`${baseUrl}&practice-ordering=1`);
+  const columnToggle = () => screen.getByRole('button', { name: 'Two columns' });
+  const positions = boards().map(board => board.dataset.position);
+  expect(columnToggle()).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(columnToggle());
+  expect(columnToggle()).toHaveAttribute('aria-pressed', 'true');
+  expect(boards().map(board => board.dataset.position)).toEqual(positions);
+  expect(window.location.search).toContain('practice-columns=2');
+  const savedUrl = window.location.pathname + window.location.search;
+  first.unmount();
+  open(savedUrl);
+  expect(columnToggle()).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(columnToggle());
+  expect(columnToggle()).toHaveAttribute('aria-pressed', 'false');
+  expect(window.location.search).not.toContain('practice-columns');
+  expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+});
+
 it.each([
   '/projects/guitar/boxes/pentatonic?key=C',
   '/projects/guitar/boxes/pentatonic?key=C&center=minor&mode=aeolian',

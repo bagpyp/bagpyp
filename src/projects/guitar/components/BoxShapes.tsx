@@ -176,6 +176,7 @@ export default function BoxShapes({
   const [rootFollowsMode, setRootFollowsMode] = useState(initialUrl.rootFollowsMode ?? true);
   const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
   const [practiceOrdering, setPracticeOrdering] = useState(initialUrl.practiceOrdering ?? false);
+  const [twoColumns, setTwoColumns] = useState(initialUrl.twoColumns ?? false);
   const [panelVisibility, setPanelVisibility] = useState<Partial<Record<BoxScaleFamily, BoxPanelVisibility>>>(() => ({
     [scaleFamily]: { progressions: initialUrl.progressions ?? false, chordNotes: initialUrl.chordNotes ?? false },
   }));
@@ -211,6 +212,7 @@ export default function BoxShapes({
       chordNotes: showCheatSheetPanel,
       arpeggioColors: arpeggioColorsOnly,
       practiceOrdering,
+      twoColumns,
       targets: SINGLE_TARGET_TONE_CONFIGS.filter(({ id }) => singleTargetToneState[id]).map(({ id }) => id),
       shapes: showRectangleAndStack,
       labels: showIntervalLabels,
@@ -225,7 +227,7 @@ export default function BoxShapes({
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
     showMinorTargets, showStandaloneMinorTargets, scaleFamily,
-    showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly, practiceOrdering,
+    showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly, practiceOrdering, twoColumns,
     singleTargetToneState, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const controlsPanelRef = useRef<HTMLElement | null>(null);
@@ -1138,6 +1140,7 @@ export default function BoxShapes({
 
           <div>
                 {scaleFamily === 'pentatonic' && <div className="mb-5 flex flex-col items-center gap-2 text-center">
+                  <div className="flex flex-wrap items-center justify-center gap-3">
                   <button type="button" aria-pressed={practiceOrdering}
                     onClick={() => setPracticeOrdering(current => !current)}
                     className={`min-h-[52px] rounded-xl border px-7 py-3 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300 ${practiceOrdering
@@ -1146,6 +1149,15 @@ export default function BoxShapes({
                     Practice ordering
                     <span aria-hidden="true" className="ml-3 text-sm">{practiceOrdering ? 'On' : 'Off'}</span>
                   </button>
+                  {isPracticeOrdering && <button type="button" aria-pressed={twoColumns}
+                    onClick={() => setTwoColumns(current => !current)}
+                    className={`min-h-[52px] rounded-xl border px-7 py-3 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300 ${twoColumns
+                      ? 'border-sky-300 bg-sky-500 text-slate-950 shadow-lg shadow-sky-950/40'
+                      : 'border-sky-700 bg-slate-800 text-sky-100 hover:bg-sky-900'}`}>
+                    Two columns
+                    <span aria-hidden="true" className="ml-3 text-sm">{twoColumns ? 'On' : 'Off'}</span>
+                  </button>}
+                  </div>
                   <p className="text-sm text-slate-300">
                     {isPracticeOrdering
                       ? `String 6 → 1 · Behind the root, then toward the bridge · ${practiceRootCount} roots · ${practiceSteps.length} fretboards`
@@ -1156,7 +1168,7 @@ export default function BoxShapes({
                   </p>}
                 </div>}
                 <div ref={fretboardsContainerRef} className={isPracticeOrdering
-                  ? 'relative columns-1 gap-5 min-[2000px]:columns-2'
+                  ? `relative gap-5 ${twoColumns ? 'columns-2' : 'columns-1'}`
                   : 'relative flex flex-col gap-1'}>
                 {fretboardEntries.map(({ shape: shapeData, step }, stepIndex) => {
                 let patternForRender = shapeData.skeleton && !showMinorTargets

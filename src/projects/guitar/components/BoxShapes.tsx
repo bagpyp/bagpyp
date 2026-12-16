@@ -527,7 +527,7 @@ export default function BoxShapes({
   const shouldStackCheatSheet = showCheatSheetPanel && !shouldFloatCheatSheet;
   const shouldStackProgressions = showPracticePanel && !shouldFloatProgressions;
 
-  const handleTonalCenterChange = (nextMode: TonalCenterMode) => {
+  const handleTonalCenterChange = useCallback((nextMode: TonalCenterMode) => {
     if (nextMode === tonalCenterMode) {
       return;
     }
@@ -538,7 +538,7 @@ export default function BoxShapes({
       onSelectedMajorKeyChange(getRelativeMajorKeyFromMinor(selectedMajorKey));
     }
     setTonalCenterMode(nextMode);
-  };
+  }, [tonalCenterMode, selectedMajorKey, onSelectedMajorKeyChange]);
 
   const handleScaleFamilyChange = (nextFamily: BoxScaleFamily) => {
     if (nextFamily === 'blues') {
@@ -562,7 +562,7 @@ export default function BoxShapes({
     }
   };
 
-  const handleHeptatonicModeSelection = (modeId: Exclude<HeptatonicSelection, 'off'>) => {
+  const handleHeptatonicModeSelection = useCallback((modeId: Exclude<HeptatonicSelection, 'off'>) => {
     const isMinorParent = isMinorScaleFamily(modeId);
     if (isMinorParent) setMinorModeIndex(0);
 
@@ -576,7 +576,7 @@ export default function BoxShapes({
       handleTonalCenterChange(targetTonalCenter);
     }
     setHexatonicMode(modeId);
-  };
+  }, [hexatonicMode, tonalCenterMode, handleTonalCenterChange]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -600,6 +600,16 @@ export default function BoxShapes({
       }
 
       const key = e.key;
+      if (/^[0-7]$/.test(key) && scaleFamily === 'pentatonic') {
+        if (key === '0') {
+          setHexatonicMode('off');
+        } else {
+          const modeId = HEXATONIC_MODE_OPTIONS[Number(key) - 1].id;
+          if (hexatonicMode !== modeId) handleHeptatonicModeSelection(modeId);
+        }
+        e.preventDefault();
+        return;
+      }
       if ((key === 'm' || key === 'M') && scaleFamily === 'pentatonic') {
         // Select a parallel mode directly; the center control follows without
         // converting the tonic to its relative major or minor.
@@ -644,7 +654,7 @@ export default function BoxShapes({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectKey, scaleFamily, onSelectedMajorKeyChange, progressionRootKey]);
+  }, [selectKey, scaleFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection]);
 
   useEffect(() => {
     if (!shouldShowPracticePanels) {
@@ -1042,11 +1052,13 @@ export default function BoxShapes({
                     <button
                       type="button"
                       onClick={() => setHexatonicMode('off')}
+                      aria-pressed={hexatonicMode === 'off'}
+                      aria-keyshortcuts="0"
                       className={getSegmentButtonClass(hexatonicMode === 'off')}
                     >
                       Off
                     </button>
-                    {HEXATONIC_MODE_OPTIONS.map((modeOption) => {
+                    {HEXATONIC_MODE_OPTIONS.map((modeOption, index) => {
                       const isActive = hexatonicMode === modeOption.id;
                       return (
                         <button
@@ -1054,6 +1066,7 @@ export default function BoxShapes({
                           type="button"
                           onClick={() => handleHeptatonicModeSelection(modeOption.id)}
                           aria-pressed={isActive}
+                          aria-keyshortcuts={String(index + 1)}
                           className={getSegmentButtonClass(isActive)}
                           title={useRelativeMode ? `${modeOption.label} from ${majorCenterKey} major` : modeOption.description}
                         >
@@ -1063,6 +1076,11 @@ export default function BoxShapes({
                     })}
                     </>}
                   </div>
+                  {!selectedSkeletonMode && (
+                    <p className="mt-1 text-xs text-slate-400">
+                      Keys: 0 Off · 1 Ionian · 2 Dorian · 3 Phrygian · 4 Lydian · 5 Mixolydian · 6 Aeolian · 7 Locrian
+                    </p>
+                  )}
                   {fretboardMode && hexatonicMode !== 'off' && (
                     <p className="mt-1 text-xs text-slate-400">
                       {minorMode?.parentKey ?? fretboardMode.rootName} {selectedSkeletonMode

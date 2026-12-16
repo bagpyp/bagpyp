@@ -93,6 +93,66 @@ it.each([false, true])('switches between C minor and C major with m/M, with root
   }
 });
 
+it.each([false, true])('selects diatonic modes with 0–7 without toggling them off, with root following %s', (rootFollowsMode) => {
+  const url = `/projects/guitar/boxes/pentatonic?key=C&root-follows-mode=${Number(rootFollowsMode)}`;
+  window.history.replaceState(null, '', url);
+  try {
+    render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+    const modes = ['Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian'];
+    for (const [index, mode] of modes.entries()) {
+      const key = String(index + 1);
+      fireEvent.keyDown(document, { key });
+      const modeButton = screen.getByRole('button', { name: mode, pressed: true });
+      expect(modeButton).toHaveAttribute('aria-keyshortcuts', key);
+      const search = new URLSearchParams(window.location.search);
+      expect(search.get('mode')).toBe(mode.toLowerCase());
+      expect(search.get('key')).toBe([1, 2, 5, 6].includes(index) ? 'A' : 'C');
+      const boxes = screen.getAllByTestId('box').map(box => box.outerHTML);
+
+      fireEvent.keyDown(document, { key });
+      fireEvent.keyDown(document, { key, repeat: true });
+      expect(modeButton).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
+
+      fireEvent.keyDown(document, { key: '0' });
+      expect(screen.getByRole('button', { name: 'Off', pressed: true })).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).has('mode')).toBe(false);
+      // Keyboard selection uses the same pitches, root, and labels as the mode button.
+      fireEvent.click(screen.getByRole('button', { name: mode }));
+      expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
+    }
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('ignores mode shortcuts while typing, using command modifiers, or viewing major-scale runs', () => {
+  const { unmount } = render(<Workbench />);
+  fireEvent.keyDown(document, { key: '2' });
+  for (const key of ['0', '1', '3', '4', '5', '6', '7']) {
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+      fireEvent.keyDown(document, { key, [modifier]: true });
+    }
+    for (const tag of ['input', 'textarea', 'select', 'div']) {
+      const editor = document.createElement(tag);
+      if (tag === 'div') Object.defineProperty(editor, 'isContentEditable', { value: true });
+      document.body.append(editor);
+      try {
+        fireEvent.keyDown(editor, { key });
+      } finally {
+        editor.remove();
+      }
+    }
+  }
+  expect(screen.getByRole('button', { name: 'Dorian', pressed: true })).toBeInTheDocument();
+  unmount();
+
+  render(<Workbench initialFamily="major" />);
+  const boxes = screen.getAllByTestId('box').map(box => box.outerHTML);
+  for (const key of ['0', '1', '2', '3', '4', '5', '6', '7']) fireEvent.keyDown(document, { key });
+  expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
+});
+
 it('keeps the open C-position Locrian targets above the nut', () => {
   const url = '/projects/guitar/boxes/pentatonic?key=C&center=minor&mode=locrian&root-follows-mode=0';
   window.history.replaceState(null, '', url);

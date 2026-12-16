@@ -126,6 +126,73 @@ it.each([false, true])('selects diatonic modes with 0–7 without toggling them 
   }
 });
 
+it.each([
+  { rootFollowsMode: false, mode: 'off' },
+  { rootFollowsMode: true, mode: 'off' },
+  { rootFollowsMode: false, mode: 'dorian' },
+  { rootFollowsMode: true, mode: 'dorian' },
+])('uses Ctrl+M/Ctrl+Shift+M for G major/E minor while keeping $mode, root following $rootFollowsMode', ({ rootFollowsMode, mode }) => {
+  const url = `/projects/guitar/boxes/pentatonic?key=G&mode=${mode}&root-follows-mode=${Number(rootFollowsMode)}`;
+  window.history.replaceState(null, '', url);
+  try {
+    render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+    if (mode === 'off') {
+      fireEvent.keyDown(document, { key: '0' });
+      expectScale([0, 2, 4, 7, 9], 7);
+    }
+    const originalPatterns = screen.getAllByTestId('box').map(box => box.dataset.pattern);
+    const assertSelection = (key: string, center: string) => {
+      const search = new URLSearchParams(window.location.search);
+      expect(search.get('key') ?? 'G').toBe(key);
+      expect(search.get('center') ?? 'major').toBe(center);
+      expect(search.get('mode') ?? 'off').toBe(mode);
+      expect(screen.getByRole('button', { name: mode === 'off' ? 'Off' : 'Dorian', pressed: true })).toBeInTheDocument();
+      expect(screen.getAllByTestId('box').map(box => box.dataset.pattern)).toEqual(originalPatterns);
+    };
+
+    expect(fireEvent.keyDown(document, { key: 'm', ctrlKey: true })).toBe(false);
+    assertSelection('E', 'minor');
+    if (mode === 'off') expectScale([0, 3, 5, 7, 10], 4);
+    fireEvent.keyDown(document, { key: 'm', ctrlKey: true, repeat: true });
+    assertSelection('E', 'minor');
+
+    expect(fireEvent.keyDown(document, { key: 'M', ctrlKey: true, shiftKey: true })).toBe(false);
+    assertSelection('G', 'major');
+    if (mode === 'off') expectScale([0, 2, 4, 7, 9], 7);
+    fireEvent.keyDown(document, { key: 'M', ctrlKey: true, shiftKey: true, repeat: true });
+    assertSelection('G', 'major');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('ignores Ctrl+M shortcuts in editors, with other command modifiers, and outside the pentatonic tonal-center controls', () => {
+  const { unmount } = render(<Workbench initialKey="G" />);
+  for (const shiftKey of [false, true]) {
+    const shortcut = { key: shiftKey ? 'M' : 'm', ctrlKey: true, shiftKey };
+    for (const modifier of ['metaKey', 'altKey']) fireEvent.keyDown(document, { ...shortcut, [modifier]: true });
+    for (const tag of ['input', 'textarea', 'select', 'div']) {
+      const editor = document.createElement(tag);
+      if (tag === 'div') Object.defineProperty(editor, 'isContentEditable', { value: true });
+      document.body.append(editor);
+      try {
+        fireEvent.keyDown(editor, shortcut);
+      } finally {
+        editor.remove();
+      }
+    }
+  }
+  expectScale([0, 2, 4, 7, 9], 7);
+  expect(screen.getByRole('button', { name: 'Major', pressed: true })).toBeInTheDocument();
+  unmount();
+
+  render(<Workbench initialFamily="major" initialKey="G" />);
+  const boxes = screen.getAllByTestId('box').map(box => box.outerHTML);
+  fireEvent.keyDown(document, { key: 'm', ctrlKey: true });
+  fireEvent.keyDown(document, { key: 'M', ctrlKey: true, shiftKey: true });
+  expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
+});
+
 it('ignores mode shortcuts while typing, using command modifiers, or viewing major-scale runs', () => {
   const { unmount } = render(<Workbench />);
   fireEvent.keyDown(document, { key: '2' });

@@ -595,11 +595,18 @@ export default function BoxShapes({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement
         || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)
-        || e.ctrlKey || e.metaKey || e.altKey) {
+        || e.metaKey || e.altKey) {
         return;
       }
 
       const key = e.key;
+      if (e.ctrlKey) {
+        if ((key === 'm' || key === 'M') && scaleFamily === 'pentatonic' && !isMinorFamily) {
+          handleTonalCenterChange(e.shiftKey ? 'major' : 'minor');
+          e.preventDefault();
+        }
+        return;
+      }
       if (/^[0-7]$/.test(key) && scaleFamily === 'pentatonic') {
         if (key === '0') {
           setHexatonicMode('off');
@@ -654,7 +661,7 @@ export default function BoxShapes({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectKey, scaleFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection]);
+  }, [selectKey, scaleFamily, isMinorFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection, handleTonalCenterChange]);
 
   useEffect(() => {
     if (!shouldShowPracticePanels) {
@@ -929,6 +936,7 @@ export default function BoxShapes({
                     type="button"
                     onClick={() => handleTonalCenterChange('minor')}
                     aria-pressed={tonalCenterMode === 'minor'}
+                    aria-keyshortcuts={scaleFamily === 'pentatonic' ? 'Control+m' : undefined}
                     className={getSegmentButtonClass(tonalCenterMode === 'minor')}
                   >
                     Minor
@@ -937,6 +945,7 @@ export default function BoxShapes({
                     type="button"
                     onClick={() => handleTonalCenterChange('major')}
                     aria-pressed={tonalCenterMode === 'major'}
+                    aria-keyshortcuts={scaleFamily === 'pentatonic' ? 'Control+Shift+m' : undefined}
                     className={getSegmentButtonClass(tonalCenterMode === 'major')}
                   >
                     Major
@@ -947,6 +956,9 @@ export default function BoxShapes({
                 </p>
                 {scaleFamily === 'pentatonic' && <p className="mt-1 text-xs text-slate-400">
                   Same tonic: m for minor (Aeolian), Shift+M for major (Ionian).
+                </p>}
+                {scaleFamily === 'pentatonic' && !isMinorFamily && <p className="mt-1 text-xs text-slate-400">
+                  Relative pair: Ctrl+M for minor, Ctrl+Shift+M for major. Keeps the heptatonic selection.
                 </p>}
               </div>
 

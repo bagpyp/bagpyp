@@ -20,6 +20,7 @@ import ScalePatternFretboard, {
 import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
+import ModalBoxes from './ModalBoxes';
 import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getPracticeBoxSequence } from '../lib/practice-ordering';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
@@ -128,7 +129,43 @@ function DisplaySwitch({ label, checked, onChange }: {
   );
 }
 
-export default function BoxShapes({
+export default function BoxShapes(props: BoxShapesProps) {
+  const [internalFamily, setInternalFamily] = useState<BoxScaleFamily>(props.scaleFamily ?? 'pentatonic');
+  const [classic, setClassic] = useState(false);
+  const scaleFamily = props.scaleFamily ?? internalFamily;
+  const selectFamily = (family: BoxScaleFamily) => {
+    setClassic(false);
+    setInternalFamily(family);
+    props.onScaleFamilyChange?.(family);
+  };
+
+  if (scaleFamily === 'major' && !classic) {
+    return <ModalBoxes
+      majorKey={props.selectedMajorKey}
+      onSelectKey={props.onSelectedMajorKeyChange}
+      onSelectPentatonic={() => selectFamily('pentatonic')}
+      onOpenClassic={() => setClassic(true)}
+      syncUrl={props.syncUrl ?? false}
+      routeUrl={props.routeUrl}
+    />;
+  }
+
+  return (
+    <>
+      {classic && scaleFamily === 'major' && (
+        <div className="flex justify-center bg-slate-900 pt-3">
+          <button type="button" className={getSegmentButtonClass(false)} onClick={() => setClassic(false)}>
+            Return to Modal (7)
+          </button>
+        </div>
+      )}
+      <ClassicBoxShapes {...props} scaleFamily={scaleFamily} onScaleFamilyChange={selectFamily}
+        syncUrl={scaleFamily !== 'major' && props.syncUrl} />
+    </>
+  );
+}
+
+function ClassicBoxShapes({
   selectedMajorKey,
   onSelectedMajorKeyChange,
   scaleFamily: controlledScaleFamily,
@@ -975,7 +1012,7 @@ export default function BoxShapes({
                       aria-pressed={option.value === scaleFamily}
                       className={getSegmentButtonClass(option.value === scaleFamily)}
                     >
-                      {option.value === 'major' ? 'Major' : option.value === 'pentatonic' ? 'Pentatonic (5)' : option.label}
+                      {option.value === 'major' ? 'Modal (7)' : option.value === 'pentatonic' ? 'Pentatonic (5)' : option.label}
                     </button>
                   ))}
                 </div>

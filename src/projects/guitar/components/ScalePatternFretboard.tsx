@@ -132,6 +132,7 @@ interface ScalePatternFretboardProps {
   showRootHalos?: boolean;
   showChromaticNotes?: boolean;
   numFrets?: number;
+  fretRange?: { start: number; end: number };
   titlePlacement?: 'top' | 'left';
   showTitle?: boolean;
 }
@@ -175,6 +176,7 @@ export default function ScalePatternFretboard({
   showRootHalos = true,
   showChromaticNotes = false,
   numFrets = 24,
+  fretRange,
   titlePlacement = 'top',
   showTitle = true,
 }: ScalePatternFretboardProps) {
@@ -183,11 +185,12 @@ export default function ScalePatternFretboard({
   const inactiveToneFilterId = useId();
   const monochromeFilterId = useId();
 
-  const fretYPositions = calculateFretYPositions(
-    DIMENSIONS.startFret,
-    numFrets,
-    DIMENSIONS.svgWidth
-  );
+  const startFret = fretRange?.start ?? DIMENSIONS.startFret;
+  const endFret = fretRange?.end ?? startFret + numFrets;
+  const fretCount = endFret - startFret;
+  const boardWidth = fretRange ? fretCount * 76 : DIMENSIONS.svgWidth;
+  const viewBoxWidth = boardWidth + DIMENSIONS.openStringOffset;
+  const fretYPositions = calculateFretYPositions(startFret, fretCount, boardWidth);
   const stringYPositions = calculateAllStringYPositions();
   const allNoteColors = getAllNoteColorsInCircleOfFifths();
   const defaultVibePalette = {
@@ -205,7 +208,7 @@ export default function ScalePatternFretboard({
       // sitting slightly left of their fret wire.
       return DIMENSIONS.openStringOffset * 0.45;
     }
-    return getNoteYPosition(fret, fretYPositions, DIMENSIONS.startFret) + DIMENSIONS.openStringOffset;
+    return getNoteYPosition(fret, fretYPositions, startFret) + DIMENSIONS.openStringOffset;
   };
   const getOverlayY = (stringPosition: number) => {
     if (Number.isInteger(stringPosition) && stringPosition >= 0 && stringPosition <= 5) {
@@ -239,7 +242,7 @@ export default function ScalePatternFretboard({
   const labelHeadroom = positionLabel && otherPositionNotes.length ? 54 : 0;
   const labelFrets = positionLabel ? [...patternNotes, ...ghostNotes].map(({ fret }) => fret) : [];
   const rightOfShape = getRenderedXForFret(Math.max(0, ...labelFrets)) + 68;
-  const labelX = rightOfShape + 35 <= DIMENSIONS.viewBoxWidth
+  const labelX = rightOfShape + 35 <= viewBoxWidth
     ? rightOfShape
     : getRenderedXForFret(Math.min(...labelFrets)) - 78;
   const rootPitchClass = useMemo(() => {
@@ -304,8 +307,8 @@ export default function ScalePatternFretboard({
 
       <div className={`${titlePlacement === 'left' ? 'md:flex-1 md:min-w-0 ' : ''}overflow-x-auto`}>
         <svg
-          className="mx-auto block h-auto w-full min-w-[720px] lg:min-w-0"
-          viewBox={`0 ${-labelHeadroom} ${DIMENSIONS.viewBoxWidth} ${DIMENSIONS.svgHeight + labelHeadroom}`}
+          className={`mx-auto block h-auto w-full ${fretRange ? 'max-w-[680px]' : 'min-w-[720px] lg:min-w-0'}`}
+          viewBox={`0 ${-labelHeadroom} ${viewBoxWidth} ${DIMENSIONS.svgHeight + labelHeadroom + (fretRange ? 14 : 0)}`}
         >
         <defs>
           <filter id="note-vibe-glow" x="-60%" y="-60%" width="220%" height="220%">
@@ -326,7 +329,7 @@ export default function ScalePatternFretboard({
             <rect
               x={DIMENSIONS.openStringOffset}
               y={fretboardTop}
-              width={DIMENSIONS.svgWidth}
+              width={boardWidth}
               height={fretboardHeight}
               rx={DIMENSIONS.fretboardBorderRadius}
             />
@@ -348,14 +351,14 @@ export default function ScalePatternFretboard({
         <rect
           x={DIMENSIONS.openStringOffset}
           y={fretboardTop}
-          width={DIMENSIONS.svgWidth}
+          width={boardWidth}
           height={fretboardHeight}
           fill="#3d2817"
           rx={DIMENSIONS.fretboardBorderRadius}
         />
 
         {fretYPositions.map((yPos, fretIdx) => {
-          const fretNum = DIMENSIONS.startFret + fretIdx;
+          const fretNum = startFret + fretIdx;
           const isNut = fretNum === 0;
 
           return (
@@ -371,6 +374,16 @@ export default function ScalePatternFretboard({
           );
         })}
 
+        {fretRange && fretYPositions.slice(1).map((_, index) => {
+          const fret = startFret + index + 1;
+          return (
+            <text key={fret} x={getRenderedXForFret(fret)} y={DIMENSIONS.svgHeight + 8}
+              textAnchor="middle" fontSize="15" fill="#cbd5e1">
+              {fret}
+            </text>
+          );
+        })}
+
         {stringYPositions.map((yPos, stringIdx) => {
           const isBrassWound = stringIdx <= 3;
           const stringColor = isBrassWound ? '#cd7f32' : '#c0c0c0';
@@ -380,7 +393,7 @@ export default function ScalePatternFretboard({
               key={stringIdx}
               x1={0}
               y1={yPos}
-              x2={DIMENSIONS.openStringOffset + DIMENSIONS.svgWidth}
+              x2={viewBoxWidth}
               y2={yPos}
               stroke={stringColor}
               strokeWidth={getStringThickness(stringIdx, 1.8)}
@@ -388,8 +401,8 @@ export default function ScalePatternFretboard({
           );
         })}
 
-        {[3, 5, 7, 9, 15, 17, 19, 21].filter((fretNum) => fretNum <= numFrets).map((fretNum) => {
-          const xPos = getFretMarkerXPosition(fretNum, fretYPositions, DIMENSIONS.startFret);
+        {[3, 5, 7, 9, 15, 17, 19, 21].filter((fretNum) => fretNum > startFret && fretNum <= endFret).map((fretNum) => {
+          const xPos = getFretMarkerXPosition(fretNum, fretYPositions, startFret);
           const yCenter = (stringYPositions[0] + stringYPositions[5]) / 2;
 
           return (
@@ -406,8 +419,8 @@ export default function ScalePatternFretboard({
           );
         })}
 
-        {[12, 24].filter((fretNum) => fretNum <= numFrets).map((fretNum) => {
-          const xPos = getFretMarkerXPosition(fretNum, fretYPositions, DIMENSIONS.startFret) + DIMENSIONS.openStringOffset;
+        {[12, 24].filter((fretNum) => fretNum > startFret && fretNum <= endFret).map((fretNum) => {
+          const xPos = getFretMarkerXPosition(fretNum, fretYPositions, startFret) + DIMENSIONS.openStringOffset;
           return (
             <g key={`double-inlay-${fretNum}`}>
               <circle
@@ -435,7 +448,7 @@ export default function ScalePatternFretboard({
         {showChromaticNotes && allNoteColors.map((noteColor, pc) => {
           const notes: { stringIdx: number; fret: number }[] = [];
           for (let stringIdx = 0; stringIdx < 6; stringIdx++) {
-            for (let fret = 0; fret <= numFrets; fret++) {
+            for (let fret = startFret === 0 ? 0 : startFret + 1; fret <= endFret; fret++) {
               const noteAtPos = getNoteAtPosition(stringIdx, fret, selectedKey);
               if (noteAtPos.pitchClass === pc) {
                 notes.push({ stringIdx, fret });
@@ -466,10 +479,10 @@ export default function ScalePatternFretboard({
             .map(([stringPosition, fret]) => {
               // Extend out-of-range vertices past the wood so the clip path
               // trims the polygon without drawing a playable note there.
-              const xPos = fret < 0
-                ? getRenderedXForFret(0) + fret * fretYPositions[1]
-                : fret > numFrets
-                  ? DIMENSIONS.viewBoxWidth + (fret - numFrets) * (fretYPositions[numFrets] - fretYPositions[numFrets - 1])
+              const xPos = fret < startFret
+                ? (startFret === 0 ? getRenderedXForFret(0) : DIMENSIONS.openStringOffset) + (fret - startFret) * fretYPositions[1]
+                : fret > endFret
+                  ? viewBoxWidth + (fret - endFret) * (fretYPositions[fretCount] - fretYPositions[fretCount - 1])
                   : getRenderedXForFret(fret);
               const yPos = getOverlayY(stringPosition);
               return `${xPos},${yPos}`;

@@ -193,7 +193,7 @@ it('ignores Ctrl+M shortcuts in editors, with other command modifiers, and outsi
   expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
 });
 
-it('ignores mode shortcuts while typing, using command modifiers, or viewing major-scale runs', () => {
+it('ignores mode shortcuts while typing or using command modifiers in either box family', () => {
   const { unmount } = render(<Workbench />);
   fireEvent.keyDown(document, { key: '2' });
   for (const key of ['0', '1', '3', '4', '5', '6', '7']) {
@@ -216,8 +216,14 @@ it('ignores mode shortcuts while typing, using command modifiers, or viewing maj
 
   render(<Workbench initialFamily="major" />);
   const boxes = screen.getAllByTestId('box').map(box => box.outerHTML);
-  for (const key of ['0', '1', '2', '3', '4', '5', '6', '7']) fireEvent.keyDown(document, { key });
+  for (const key of ['0', '1', '2', '3', '4', '5', '6', '7']) {
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+      fireEvent.keyDown(document, { key, [modifier]: true });
+    }
+  }
   expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
+  fireEvent.keyDown(document, { key: '2' });
+  expect(screen.getByRole('button', { name: 'Dorian', pressed: true })).toBeInTheDocument();
 });
 
 it('keeps the open C-position Locrian targets above the nut', () => {

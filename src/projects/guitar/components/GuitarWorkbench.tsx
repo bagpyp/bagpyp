@@ -8,6 +8,7 @@ import NotesExplorer from './NotesExplorer';
 import { normalizeMajorKeyName } from '../lib/box-shapes';
 import type { BoxScaleFamily } from '../lib/box-shapes';
 import { readBoxViewUrl } from '../lib/box-view-url';
+import { readModalSelection } from '../lib/modal-boxes';
 
 export type GuitarWorkbenchSection = 'triads' | 'boxes' | 'notes';
 
@@ -36,12 +37,15 @@ export default function GuitarWorkbench({
   syncBoxUrl = false,
   routeUrl,
 }: GuitarWorkbenchProps) {
-  const initialBoxKey = useRef(syncBoxUrl && typeof window !== 'undefined'
-    ? readBoxViewUrl(window.location.search).key : undefined).current;
   const [section, setSection] = useState<GuitarWorkbenchSection>(initialSection);
   const [triadsView, setTriadsView] = useState<TriadsViewMode>(triadsViewProp ?? 'by-key');
   const [boxFamily, setBoxFamily] = useState<BoxScaleFamily>(boxFamilyProp ?? 'pentatonic');
-  const [boxKey, setBoxKey] = useState(initialBoxKey ?? 'G');
+  const [boxKey, setBoxKey] = useState(() => {
+    if (!syncBoxUrl || typeof window === 'undefined') return 'G';
+    const search = window.location.search;
+    const key = readBoxViewUrl(search).key ?? 'G';
+    return boxFamilyProp === 'major' ? readModalSelection(search, key).key : key;
+  });
   const [triadsKey, setTriadsKey] = useState('C');
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 

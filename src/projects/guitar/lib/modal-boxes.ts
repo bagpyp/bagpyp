@@ -1,4 +1,5 @@
-import { generateBoxShapePatterns, getPitchClass } from './box-shapes';
+import { generateBoxShapePatterns, getPitchClass, getRelativeMinorKeyFromMajor, normalizeMajorKeyName } from './box-shapes';
+import { minorModeSlug } from './box-view-url';
 import { MINOR_MODE_NAMES } from './minor-modes';
 import { getMinorScaleDefinition, spellMinorScaleNotes } from './minor-scales';
 
@@ -15,7 +16,7 @@ export type ModalPrimitive = keyof typeof MODAL_PRIMITIVES;
 export type TriadQuality = 'major' | 'minor';
 
 const PARENTS = {
-  diatonic: { name: 'Diatonic', intervals: MAJOR_DEGREES, modes: DIATONIC_NAMES },
+  diatonic: { name: 'Major', intervals: MAJOR_DEGREES, modes: DIATONIC_NAMES },
   melodic: {
     name: 'Melodic minor',
     intervals: getMinorScaleDefinition('melodic-minor').intervals,
@@ -43,6 +44,9 @@ function getMode(parent: Parent, tonicDegree: number) {
   const { name, intervals, modes } = PARENTS[parent];
   return {
     id: `${parent}-${tonicDegree}`,
+    slug: minorModeSlug(modes[tonicDegree]),
+    parent: parent === 'harmonic' || parent === 'melodic' ? `${parent}-minor` : parent,
+    parentIntervals: intervals,
     name: modes[tonicDegree],
     family: name,
     parentDegree: tonicDegree,
@@ -55,6 +59,26 @@ const MODES = Object.keys(PARENTS).flatMap((parent) =>
   MAJOR_DEGREES.map((_, degree) => getMode(parent as Parent, degree))
 );
 const MODES_BY_INTERVALS = new Map(MODES.map(mode => [mode.intervals.join(','), mode]));
+
+export const PRACTICE_MODES = MODES.filter(mode => mode.intervals[4] === 7);
+export const MODAL_FAMILIES = ['diatonic', 'harmonic-minor', 'melodic-minor', 'harmonic-major'].map(parent => {
+  const modes = PRACTICE_MODES.filter(mode => mode.parent === parent);
+  return { parent, name: modes[0].family, modes };
+});
+
+export function getMirrorMode(mode: ModalMode) {
+  const reflected = mode.intervals.map(interval => (19 - interval) % 12).sort((a, b) => a - b);
+  return MODES_BY_INTERVALS.get(reflected.join(','))!;
+}
+
+export function getOneFretMoves(mode: ModalMode) {
+  return PRACTICE_MODES.flatMap(candidate => {
+    const changes = getChangingDegrees([mode, candidate]);
+    const degree = changes[0];
+    if (changes.length !== 1 || Math.abs(candidate.intervals[degree] - mode.intervals[degree]) !== 1) return [];
+    return [{ mode: candidate, degree }];
+  }).sort((a, b) => a.degree - b.degree);
+}
 
 // Each row holds five scale degrees and links one diatonic mode to two new
 // modes. Columns pair by pitch-class reflection x -> 7 - x (mod 12).
@@ -97,10 +121,13 @@ export function getGeometryMode(intervals: number[], tonicDegree: number) {
   return MODES_BY_INTERVALS.get(rotateDegrees(intervals, tonicDegree).join(','))!;
 }
 
-export function getGeometryParent(tonic: string, mode: ModalMode) {
-  const notes = spellMinorScaleNotes(tonic, mode.intervals);
-  const parent = notes[(7 - mode.parentDegree) % 7];
-  return `${displayNote(parent)} ${mode.family === 'Diatonic' ? 'major' : mode.family.toLowerCase()}`;
+export function modalKeys(key: string, mode: ModalMode, relative: boolean) {
+  if (relative) {
+    const tonic = spellMinorScaleNotes(key, mode.parentIntervals)[mode.parentDegree];
+    return { tonic, parent: key };
+  }
+  const parent = spellMinorScaleNotes(key, mode.intervals)[(7 - mode.parentDegree) % 7];
+  return { tonic: key, parent };
 }
 
 export function displayNote(note: string) {
@@ -137,6 +164,35 @@ export const MODAL_POSITIONS = generateBoxShapePatterns('G', 'major').map((box) 
 });
 
 export const DEFAULT_MODAL_POSITION = MODAL_POSITIONS.findIndex(position => position.tonicDegree === 0);
+
+// Convert links from the original single-box practice view once, before
+// switching to named modes. The box number in those links was zero-based.
+export function readModalSelection(search: string, key: string) {
+  const params = new URLSearchParams(search);
+  const hold = params.get('hold');
+  if (hold === 'major' || hold === 'minor') {
+    const group = TRIAD_PRACTICE[hold][Number(params.get('group'))];
+    const mode = group?.[Number(params.get('variant'))] ?? TRIAD_PRACTICE[hold][0][0];
+    return { mode, key: hold === 'minor' ? getRelativeMinorKeyFromMajor(key) : key, relative: false };
+  }
+  if (['box', 'primitive', 'tonic', 'alter'].some(field => params.has(field))) {
+    const box = MODAL_POSITIONS[Number(params.get('box'))] ?? MODAL_POSITIONS[DEFAULT_MODAL_POSITION];
+    const requested = params.get('primitive') as ModalPrimitive;
+    const primitive = box.primitives.includes(requested) ? requested : box.primitive;
+    const flags = Number(params.get('alter'));
+    const intervals = getGeometryIntervals(primitive, [Boolean(flags & 1), Boolean(flags & 2)]);
+    const degree = Number(params.get('tonic') ?? box.tonicDegree);
+    if (Number.isInteger(degree) && degree >= 0 && degree < 7) {
+      const mode = getGeometryMode(intervals, degree);
+      if (mode.intervals[4] === 7) {
+        const tonic = spellMinorScaleNotes(key, intervals)[degree];
+        return { mode, key: normalizeMajorKeyName(tonic), relative: false };
+      }
+    }
+  }
+  const mode = PRACTICE_MODES.find(mode => mode.slug === params.get('mode')) ?? PRACTICE_MODES[0];
+  return { mode, key, relative: params.get('root-follows-mode') === '1' };
+}
 
 export function buildModalPosition(
   position: (typeof MODAL_POSITIONS)[number],

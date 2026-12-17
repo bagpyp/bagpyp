@@ -1,67 +1,155 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import BoxShapes from '@/components/BoxShapes';
+import type { ComponentProps } from 'react';
+import GuitarWorkbench from '@/components/GuitarWorkbench';
+import type ScalePatternFretboard from '@/components/ScalePatternFretboard';
 
-jest.mock('@/components/CircleOfFifthsSelector', () => ({
-  __esModule: true,
-  default: ({ title }: { title: string }) => <h1>{title}</h1>,
-}));
+type Board = ComponentProps<typeof ScalePatternFretboard>;
+
 jest.mock('@/components/ScalePatternFretboard', () => ({
   __esModule: true,
-  default: ({ title, pattern }: { title: string; pattern: number[][] }) => (
-    <div data-testid="box" data-title={title} data-pattern={JSON.stringify(pattern)}>{title}</div>
-  ),
+  default: (props: Board) => <div data-testid="board" data-props={JSON.stringify(props)} />,
 }));
-jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/PracticeProgressionsPanel', () => ({ __esModule: true, default: () => null }));
 
-it.each(['routes', 'five-boxes'])('opens old %s links in the modal practice view', (view) => {
-  window.history.replaceState(null, '', `/projects/guitar/boxes/major?view=${view}`);
-  try {
-    render(<BoxShapes selectedMajorKey="G" onSelectedMajorKeyChange={jest.fn()} scaleFamily="major" syncUrl />);
-    expect(screen.getByRole('heading', { name: 'G Ionian' })).toBeInTheDocument();
-    expect(screen.getAllByTestId('box')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 7 boxes' }));
-    expect(screen.getAllByTestId('box')).toHaveLength(7);
-    fireEvent.click(screen.getByRole('button', { name: 'Classic Major tools' }));
-    expect(screen.getByRole('heading', { name: 'G Major System - 7 Modal Box Shapes' })).toBeInTheDocument();
-    expect(new URLSearchParams(window.location.search).has('view')).toBe(false);
-  } finally {
-    window.history.replaceState(null, '', '/');
-  }
+function renderModal(search = '') {
+  const routeUrl = `/projects/guitar/boxes/major${search}`;
+  window.history.replaceState(null, '', routeUrl);
+  return render(<GuitarWorkbench initialSection="boxes" boxFamily="major" syncBoxUrl routeUrl={routeUrl} />);
+}
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
 });
 
-it('changes Z targets without moving the skeleton and restores the selection from the URL', () => {
-  window.history.replaceState(null, '', '/projects/guitar/boxes/major?box=1&tonic=4');
-  const props = { selectedMajorKey: 'G', onSelectedMajorKeyChange: jest.fn(), scaleFamily: 'major' as const, syncUrl: true };
-  try {
-    const view = render(<BoxShapes {...props} />);
-    expect(screen.getByRole('heading', { name: 'D Mixolydian' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Skeleton only' }));
-    const skeleton = screen.getByTestId('box').getAttribute('data-pattern')!;
-    expect(JSON.parse(skeleton).map((row: number[]) => row.length)).toEqual([2, 2, 2, 2, 2, 2]);
-    fireEvent.click(screen.getByRole('button', { name: 'B → B♭' }));
-    expect(screen.getByRole('heading', { name: 'D Mixolydian ♭6' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'E → E♭' }));
-    expect(screen.getByRole('heading', { name: 'D Phrygian Dominant' })).toBeInTheDocument();
-    expect(screen.getByTestId('box')).toHaveAttribute('data-pattern', skeleton);
-    view.unmount();
-    render(<BoxShapes {...props} />);
-    expect(screen.getByRole('heading', { name: 'D Phrygian Dominant' })).toBeInTheDocument();
-  } finally {
-    window.history.replaceState(null, '', '/');
+function boards(): Board[] {
+  const elements = screen.getAllByTestId('board');
+  expect(elements).toHaveLength(7);
+  return elements.map(element => JSON.parse(element.dataset.props!));
+}
+
+function group(name: string) {
+  return within(screen.getByRole('group', { name }));
+}
+
+function modeRow(name: string) {
+  return within(within(screen.getByRole('region', { name: 'Mode selection' })).getByRole('group', { name }));
+}
+
+function click(name: string | RegExp) {
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
+const tuning = [4, 9, 2, 7, 11, 4];
+
+function pitches({ pattern }: Board) {
+  return new Set(pattern.flatMap((row, string) => row.map(fret => (tuning[string] + fret) % 12)));
+}
+
+it('opens seven full-neck boards in playing order with all 18 modes directly available', () => {
+  renderModal();
+  expect(screen.getByRole('heading', { name: 'G Ionian' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Same tonic', pressed: true })).toBeInTheDocument();
+  const boxes = boards();
+  const starts = boxes.map(board => board.pattern[0][0]);
+  expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  boxes.forEach(board => {
+    expect(board.numFrets).toBe(24);
+    expect(board).not.toHaveProperty('fretRange');
+    expect(board.pattern.flat()).toHaveLength(17);
+    expect(pitches(board)).toEqual(new Set([7, 9, 11, 0, 2, 4, 6]));
+    expect(board.rootPitchClassOverride).toBe(7);
+  });
+  expect(modeRow('Major').getAllByRole('button')).toHaveLength(6);
+  for (const family of ['Harmonic minor', 'Melodic minor', 'Harmonic major']) {
+    expect(modeRow(family).getAllByRole('button')).toHaveLength(4);
   }
+  click('Hide controls');
+  expect(boards()).toEqual(boxes);
 });
 
-it('offers the X/Y overlap and mirrors all the way from a major to a minor practice mode', () => {
-  render(<BoxShapes selectedMajorKey="G" onSelectedMajorKeyChange={jest.fn()} scaleFamily="major" />);
-  fireEvent.click(screen.getByRole('button', { name: /Box 4 Lydian/ }));
-  const original = screen.getByTestId('box').getAttribute('data-pattern');
-  fireEvent.click(within(screen.getByRole('group', { name: 'Primitive' })).getByRole('button', { name: 'Y' }));
-  expect(screen.getByTestId('box')).toHaveAttribute('data-pattern', original);
-  fireEvent.click(screen.getByRole('button', { name: 'Hold G major triad' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Harmonic Major' }));
-  expect(screen.getByRole('heading', { name: 'G Harmonic Major' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Mirror mode' }));
-  expect(screen.getByRole('heading', { name: 'E Harmonic Minor' })).toBeInTheDocument();
+it('opens an old single-box link and moves only the sixth down a fret on every board', () => {
+  renderModal('?box=1&tonic=4');
+  expect(screen.getByRole('heading', { name: 'D Mixolydian' })).toBeInTheDocument();
+  const original = boards();
+  const necks = () => screen.getAllByRole('group', { name: /fretboard$/ });
+  const offsets = [0, 104, 259, 0, 0, 0, 50];
+  necks().forEach((neck, i) => { neck.scrollLeft = offsets[i]; });
+  fireEvent.click(group('One fret away').getByRole('button', { name: /6 → ♭6.*Mixolydian ♭6/ }));
+  expect(screen.getByRole('heading', { name: 'D Mixolydian ♭6' })).toBeInTheDocument();
+  boards().forEach((board, index) => {
+    // Every B becomes B♭. All other locations, including the D and A anchors, stay fixed.
+    const moved: [number, number][] = [];
+    const expected = original[index].pattern.map((row, string) => row.map(fret => {
+      if ((tuning[string] + fret) % 12 !== 11) return fret;
+      moved.push([string, fret - 1]);
+      return fret - 1;
+    }));
+    expect(moved.length).toBeGreaterThan(0);
+    expect(board.pattern).toEqual(expected);
+    expect(board.markers?.flatMap(marker => marker.positions)).toEqual(moved);
+    expect(board.rootPitchClassOverride).toBe(2);
+    expect(board.pitchClassLabels).toMatchObject({ 2: '1', 9: '5', 10: '♭6' });
+  });
+  expect(new URLSearchParams(window.location.search).get('key')).toBe('D');
+  expect(new URLSearchParams(window.location.search).has('box')).toBe(false);
+  expect(necks().map(neck => neck.scrollLeft)).toEqual(offsets);
+  fireEvent.keyDown(document, { key: '\\' });
+  expect(boards().map(board => board.pattern)).toEqual(original.map(board => board.pattern));
+  expect(necks().map(neck => neck.scrollLeft)).toEqual(offsets);
+});
+
+it('rotates the tonic and arpeggio over identical fingerings with Same parent', () => {
+  renderModal();
+  click('Same parent');
+  click('Arpeggio colors');
+  const ionian = boards();
+  fireEvent.click(modeRow('Major').getByRole('button', { name: 'A Dorian' }));
+  expect(screen.getByRole('heading', { name: 'A Dorian' })).toBeInTheDocument();
+  boards().forEach((board, index) => {
+    expect(board.pattern).toEqual(ionian[index].pattern);
+    expect(board.rootPitchClassOverride).toBe(9);
+    expect(board.colorPitchClassesOnly).toEqual([9, 0, 4]);
+    expect(board.pitchClassLabels).toMatchObject({ 9: '1', 0: '♭3', 4: '5' });
+  });
+  click('Same tonic');
+  click('Harmonic Minor');
+  expect(screen.getByRole('heading', { name: 'A Harmonic Minor' })).toBeInTheDocument();
+  boards().forEach(board => expect(board.rootPitchClassOverride).toBe(9));
+});
+
+it('mirrors harmonic major and minor on the same tonic and restores the shared practice view', () => {
+  const view = renderModal('?key=F%23');
+  click('Harmonic Major');
+  click('Arpeggio colors');
+  const original = boards();
+  click(/^Mirror.*Harmonic Minor/);
+  expect(screen.getByRole('heading', { name: 'F♯ Harmonic Minor' })).toBeInTheDocument();
+  boards().forEach(board => expect(board.colorPitchClassesOnly).toEqual([6, 9, 1]));
+  click(/^Mirror.*Harmonic Major/);
+  expect(boards().map(board => board.pattern)).toEqual(original.map(board => board.pattern));
+  const search = window.location.search;
+  expect(new URLSearchParams(search).get('parent')).toBe('harmonic-major');
+  view.unmount();
+  renderModal(search);
+  expect(screen.getByRole('heading', { name: 'F♯ Harmonic Major' })).toBeInTheDocument();
+  expect(boards().map(board => board.pattern)).toEqual(original.map(board => board.pattern));
+  boards().forEach(board => expect(board.colorPitchClassesOnly).toEqual([6, 10, 1]));
+});
+
+it('builds the exact Ionian fingerings by adding 4 and 7 back to the five-note core', () => {
+  renderModal();
+  const original = boards().map(board => board.pattern);
+  const layer = screen.getByRole('combobox', { name: 'Notes to practice' });
+  fireEvent.change(layer, { target: { value: 'pentatonic' } });
+  boards().forEach(board => expect(pitches(board)).toEqual(new Set([7, 9, 11, 2, 4])));
+  const degrees = group('Scale degrees');
+  expect(degrees.getByRole('button', { name: '1 G' })).toBeDisabled();
+  expect(degrees.getByRole('button', { name: '5 D' })).toBeDisabled();
+  fireEvent.click(degrees.getByRole('button', { name: '4 C' }));
+  boards().forEach(board => expect(pitches(board)).toEqual(new Set([7, 9, 11, 0, 2, 4])));
+  fireEvent.click(degrees.getByRole('button', { name: '7 F♯' }));
+  expect(boards().map(board => board.pattern)).toEqual(original);
+  expect(layer).toHaveDisplayValue('Full scale');
+  fireEvent.change(layer, { target: { value: 'skeleton' } });
+  boards().forEach(board => expect(board.pattern.map(row => row.length)).toEqual([2, 2, 2, 2, 2, 2]));
 });

@@ -969,20 +969,30 @@ function generateFiveMajorBoxes(keyRoot: string): BoxShapePattern[] {
 // Manual targets and mode shortcuts share fingerings, including the reach
 // around the nut and the melodic sixth just below the leading tone.
 function addMinorTargets(
-  skeleton: number[][], root: number, shapeNumber: number, targets: number[], raisedSeventh: boolean,
+  skeleton: number[][], root: number, targets: number[], raisedSeventh: boolean,
 ) {
-  const openEFirstBox = raisedSeventh && root === STANDARD_TUNING_PCS[0] && shapeNumber === 1;
-  return skeleton.map((frets, string) => {
-    if (!frets.length) return [];
-    const reachFourthFret = openEFirstBox && (string === 1 || string === 2);
+  const pattern = skeleton.map(frets => new Set(frets));
+  skeleton.forEach((frets, string) => {
+    if (!frets.length) return;
     const extra = collectScaleFretsForString(string, root, targets,
-      Math.max(0, frets[0] - 1), reachFourthFret ? 4 : Math.min(MAX_FRET, frets[frets.length - 1] + 1));
+      frets[0] - 1, Math.min(MAX_FRET, frets[frets.length - 1] + 1));
     if (raisedSeventh && targets.includes(9)) {
-      frets.filter(fret => fret >= 2 && pitchClassAtPosition(string, fret) === (root + 11) % 12)
+      frets.filter(fret => pitchClassAtPosition(string, fret) === (root + 11) % 12)
         .forEach(fret => extra.push(fret - 2));
     }
-    return [...new Set([...frets, ...extra])].sort((a, b) => a - b);
+    for (const fret of extra) {
+      if (fret >= 0) {
+        pattern[string].add(fret);
+      } else if (raisedSeventh && string > 0) {
+        // Keep the same octave when a target falls behind the nut. For
+        // example, G string fret -1 becomes F♯ at D string fret 4.
+        const gap = (STANDARD_TUNING_PCS[string] - STANDARD_TUNING_PCS[string - 1] + 12) % 12;
+        pattern[string - 1].add(fret + gap);
+        if (string === 1) pattern[5].add(fret + gap); // Mirror the E strings.
+      }
+    }
   });
+  return pattern.map(frets => [...frets].sort((a, b) => a - b));
 }
 
 export function applyMinorBoxTargets(box: BoxShapePattern, includeMode: boolean, extraPitches: number[]) {
@@ -990,7 +1000,7 @@ export function applyMinorBoxTargets(box: BoxShapePattern, includeMode: boolean,
   const root = getPitchClass(box.keyRoot);
   const base = includeMode ? box.pattern : box.skeleton.pattern;
   if (!extraPitches.length) return { ...box, pattern: base };
-  const custom = addMinorTargets(box.skeleton.pattern, root, box.shapeNumber,
+  const custom = addMinorTargets(box.skeleton.pattern, root,
     extraPitches.map(pc => (pc - root + 12) % 12), true);
   const pattern = base.map((frets, string) => [...new Set([...frets, ...custom[string]])].sort((a, b) => a - b));
   restoreClippedPitches(box, pattern, extraPitches);
@@ -1016,7 +1026,7 @@ function generateMinorBoxes(
     sourcePattern = sourcePattern.map((frets) => frets.map((fret) => fret + octaveShift));
     skeletonPattern = deformSkeletonPattern(sourcePattern, deformation);
 
-    const pattern = addMinorTargets(skeletonPattern, rootPitchClass, template.shapeNumber,
+    const pattern = addMinorTargets(skeletonPattern, rootPitchClass,
       definition.targetIntervals, definition.degreeShifts[10] === 1);
     return recalculateShapeDerivedFields({
       ...template,

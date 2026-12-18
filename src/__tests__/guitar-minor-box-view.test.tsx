@@ -337,6 +337,30 @@ it('keeps the open A harmonic minor box playable without sixth connectors', () =
   expect(boxes.map((box) => box.dataset.overlays)).toEqual(skeletonOverlays);
 });
 
+it('moves the open A melodic minor box 4 sixth onto the D string when it falls below the nut', () => {
+  const url = '/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=melodic-minor&mode=melodic-minor&panels=progressions%2Cchord-notes&practice-columns=2&labels=0&root-follows-mode=0';
+  window.history.replaceState(null, '', url);
+  try {
+    render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+    const box = screen.getAllByTestId('box')[0];
+    const pattern: number[][] = JSON.parse(box.dataset.pattern!);
+    const markers: FretboardMarker[] = JSON.parse(box.dataset.markers!);
+    expect(pattern[3]).toEqual([1, 2]); // G♯, A
+    expect(pattern[2]).toEqual([0, 2, 4]); // D, E, F♯
+    expect(JSON.parse(box.dataset.labels!)[6]).toBe('F#');
+    expect(markers.filter(marker => marker.variant === 'vibe').flatMap(marker => marker.positions))
+      .toContainEqual([2, 4]);
+    const overlays = box.dataset.overlays;
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    expect(JSON.parse(box.dataset.pattern!)[2]).toEqual([0, 2]);
+    fireEvent.click(screen.getByRole('button', { name: /Add 6 targets/ }));
+    expect(JSON.parse(box.dataset.pattern!)[2]).toEqual([0, 2, 4]);
+    expect(box.dataset.overlays).toBe(overlays);
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
 it('places the A melodic sixth before the blue stack seventh without adding connector lines', () => {
   render(<Workbench />);
   selectPinchParent('Melodic Minor');

@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  applyMinorBoxTargets,
   deformParallelMinorBoxes,
+  getNoteName,
   getBoxPositionLabel,
   getDisplayOrderedBoxPatterns,
   getPitchClass,
@@ -21,6 +23,8 @@ import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
 import ModalBoxes from './ModalBoxes';
+import MiddlePinchModes from './MiddlePinchModes';
+import { getChordPitchClassesFromSymbol } from '../lib/looper-sync';
 import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getPracticeBoxSequence } from '../lib/practice-ordering';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
@@ -37,15 +41,13 @@ import {
   getHexatonicModeTonalCenter,
   getIntervalEffectDescriptionFromSemitones,
   getIntervalLabelFromSemitones,
-  getModeLockedSingleTargetToneIds,
+  getMinorTargetOptions,
   getPentatonicArpeggio,
   getRelativeHeptatonicMode,
   getTargetTonePitchClass,
   getVisibleTargetTones,
   SINGLE_TARGET_TONE_CONFIGS,
-  TARGET_TONE_BY_ID,
   type HexatonicModeId,
-  type SingleTargetToneId,
   type TonalCenterMode,
   type VisibleTargetTone,
 } from '../lib/target-tones';
@@ -69,10 +71,7 @@ type BoxPanel = 'progressions' | 'chordNotes';
 type BoxPanelVisibility = Record<BoxPanel, boolean>;
 const DEFAULT_PANEL_VISIBILITY: BoxPanelVisibility = { progressions: false, chordNotes: false };
 type HeptatonicSelection = HexatonicModeId | 'harmonic-minor' | 'melodic-minor';
-const SKELETON_MODE_OPTIONS = [
-  { id: 'harmonic-minor' as const, label: 'Harmonic Minor' },
-  { id: 'melodic-minor' as const, label: 'Melodic Minor' },
-];
+type PinchFamily = keyof typeof MINOR_MODE_NAMES;
 const getPitchClassAtPosition = (stringIndex: number, fret: number) =>
   (STANDARD_TUNING_PCS[stringIndex] + fret) % 12;
 
@@ -88,21 +87,6 @@ function buildBoxOverlays(shape: BoxShapePattern, majorCenterKey: string) {
     shape.skeleton?.majorCenterKey ?? majorCenterKey,
     shape.skeleton?.deformation
   );
-}
-
-function getChordRootPitchClassFromSymbol(symbol: string | null): number | null {
-  if (!symbol) {
-    return null;
-  }
-  const normalized = symbol
-    .trim()
-    .replace(/♭/g, 'b')
-    .replace(/♯/g, '#');
-  const match = normalized.match(/^([A-G](?:#|b)?)/);
-  if (!match) {
-    return null;
-  }
-  return getPitchClass(match[1]);
 }
 
 function DisplaySwitch({ label, checked, onChange }: {
@@ -215,6 +199,7 @@ function ClassicBoxShapes({
   const [activeChordSymbol, setActiveChordSymbol] = useState<string | null>(null);
   const [hideNonScaleChordTones, setHideNonScaleChordTones] = useState(false);
   const [showNotesFromOtherPositions, setShowNotesFromOtherPositions] = useState(initialUrl.otherPositions ?? false);
+  const [pinchTargets, setPinchTargets] = useState<number[]>(initialUrl.pinchTargets ?? []);
   const [singleTargetToneState, setSingleTargetToneState] = useState(() => ({
     ...DEFAULT_SINGLE_TARGET_TONE_STATE,
     ...Object.fromEntries((initialUrl.targets ?? []).map((id) => [id, true])),
@@ -236,6 +221,7 @@ function ClassicBoxShapes({
       arpeggioColors: arpeggioColorsOnly,
       practiceOrdering,
       twoColumns,
+      pinchTargets,
       targets: SINGLE_TARGET_TONE_CONFIGS.filter(({ id }) => singleTargetToneState[id]).map(({ id }) => id),
       shapes: showRectangleAndStack,
       labels: showIntervalLabels,
@@ -251,9 +237,10 @@ function ClassicBoxShapes({
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
     showMinorTargets, showStandaloneMinorTargets, scaleFamily,
     showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly, practiceOrdering, twoColumns,
-    singleTargetToneState, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
+    singleTargetToneState, pinchTargets, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const controlsPanelRef = useRef<HTMLElement | null>(null);
+  const stackedPanelsRef = useRef<HTMLDivElement | null>(null);
   const fretboardsContainerRef = useRef<HTMLDivElement | null>(null);
   const circleSelectorRef = useRef<HTMLDivElement | null>(null);
   const [floatingPanelPositions, setFloatingPanelPositions] = useState<{
@@ -287,6 +274,11 @@ function ClassicBoxShapes({
   );
   const useRelativeMode = scaleFamily === 'pentatonic' && rootFollowsMode;
   const legacyMode: HexatonicModeId = selectedSkeletonMode ? 'off' : hexatonicMode as HexatonicModeId;
+  // A parallel Locrian cannot use the tonic minor pentatonic (it has a
+  // perfect fifth). Its parent major is a semitone above the chosen root.
+  const parallelLocrian = !rootFollowsMode && legacyMode === 'locrian';
+  const patternMajorKey = parallelLocrian ? getNoteName(getPitchClass(minorCenterKey) + 1) : majorCenterKey;
+  const patternMinorKey = parallelLocrian ? getRelativeMinorKeyFromMajor(patternMajorKey) : minorCenterKey;
   const minorMode = useMemo(
     () => scaleFamily === 'pentatonic' && selectedSkeletonMode && minorModeIndex >= 0
       ? getMinorMode(selectedSkeletonMode, minorCenterKey, minorModeIndex, { rootFollowsMode })
@@ -300,7 +292,7 @@ function ClassicBoxShapes({
     onSelectedMajorKeyChange(parallelMode?.hasMajorTriad ? getRelativeMinorKeyFromMajor(key) : key);
   }, [onSelectedMajorKeyChange, parallelMode]);
   const effectiveScaleKey = (parallelMode ? minorCenterKey : minorMode?.parentKey)
-    ?? (scaleFamily === 'major' ? majorCenterKey : minorCenterKey);
+    ?? (scaleFamily === 'major' ? majorCenterKey : patternMinorKey);
   const activeScaleFamily = useMemo<BoxScaleFamily>(
     () => selectedSkeletonMode && scaleFamily === 'pentatonic' ? selectedSkeletonMode
       : scaleFamily === 'major' || isMinorScaleFamily(scaleFamily) ? scaleFamily : 'pentatonic',
@@ -327,45 +319,52 @@ function ClassicBoxShapes({
       : null,
     [parallelMode, minorDefinition, orderedPatterns, effectiveScaleKey]
   );
-  const displayPatterns = parallelShapes?.boxes ?? orderedPatterns;
-
-  const fretboardMode = minorMode ?? (useRelativeMode ? getRelativeHeptatonicMode(legacyMode, majorCenterKey) : null);
+  const basePatterns = parallelShapes?.boxes ?? orderedPatterns;
+  const fixedRoot = !rootFollowsMode && legacyMode !== 'off'
+    ? getHexatonicModeTonalCenter(legacyMode) === 'major' ? majorCenterKey : minorCenterKey
+    : undefined;
+  const fretboardMode = useMemo(() => minorMode ?? getRelativeHeptatonicMode(legacyMode, majorCenterKey, fixedRoot),
+    [minorMode, legacyMode, majorCenterKey, fixedRoot]);
   const tonalCenterKey = tonalCenterMode === 'major' ? majorCenterKey : minorCenterKey;
   const displayRootPitchClass = fretboardMode?.pitchClasses[0] ?? getPitchClass(tonalCenterKey);
   const arpeggioPitchClasses = useMemo(() => {
-    if (!minorMode) {
-      return getPentatonicArpeggio(legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey).pitchClasses;
+    if (!fretboardMode) {
+      return getPentatonicArpeggio('off', tonalCenterMode, majorCenterKey, minorCenterKey).pitchClasses;
     }
+    if (!minorMode) return [0, 2, 4].map(index => fretboardMode.pitchClasses[index]);
     const third = minorMode.family === 'major' ? 4 : 3;
     const fifth = [7, 6, 8].find((interval) => minorMode.intervals.includes(interval)) ?? 7;
     return [minorMode.rootPitchClass, (minorMode.rootPitchClass + third) % 12,
       (minorMode.rootPitchClass + fifth) % 12];
-  }, [minorMode, legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey]);
+  }, [minorMode, fretboardMode, tonalCenterMode, majorCenterKey, minorCenterKey]);
+
+  const skeletonPitches = useMemo(() => [...new Set(basePatterns.flatMap(shape =>
+    (shape.skeleton?.pattern ?? shape.pattern).flatMap((frets, string) =>
+      frets.map(fret => getPitchClassAtPosition(string, fret)))))], [basePatterns]);
+
+  const minorTargetOptions = useMemo(() => {
+    if (!minorDefinition) return null;
+    const root = getPitchClass(effectiveScaleKey);
+    const pair = showMinorTargets ? minorDefinition.targetIntervals.map(interval =>
+      (root + (parallelShapes?.moveInterval(interval) ?? interval) + 12) % 12) : [];
+    return getMinorTargetOptions(skeletonPitches, pair, selectedSkeletonMode ? pinchTargets : [], displayRootPitchClass, root);
+  }, [minorDefinition, effectiveScaleKey, showMinorTargets, parallelShapes, skeletonPitches, selectedSkeletonMode,
+    pinchTargets, displayRootPitchClass]);
 
   const visibleTargetTones = useMemo<VisibleTargetTone[]>(
-    () => minorDefinition ? (showMinorTargets ? minorDefinition.targetIntervals.map((interval) => {
-      const toneId = interval === 2 ? 'majorSecond' : interval === 8 ? 'flatSix'
-        : interval === 9 ? 'majorSixth' : interval === 11 ? 'majorSeventh' : 'majorThird';
-      const pitchClass = (getPitchClass(effectiveScaleKey) + (parallelShapes?.moveInterval(interval) ?? interval) + 12) % 12;
-      return {
-        pitchClass,
-        intervalFromTonalCenter: (pitchClass - displayRootPitchClass + 12) % 12,
-        toneIds: [],
-        fromMode: true,
-        fromSingle: false,
-        palette: TARGET_TONE_BY_ID[toneId].palette,
-        preferFlatName: interval === 3 || interval === 8,
-      };
-    }) : []) : getVisibleTargetTones(
-      singleTargetToneState,
-      legacyMode,
-      tonalCenterMode,
-      majorCenterKey,
-      minorCenterKey,
-      { relativeMode: useRelativeMode, intervalRootPitchClass: displayRootPitchClass }
-    ),
-    [minorDefinition, showMinorTargets, singleTargetToneState, legacyMode, tonalCenterMode, majorCenterKey, minorCenterKey, effectiveScaleKey, useRelativeMode, displayRootPitchClass, parallelShapes]
+    () => minorTargetOptions
+      ? minorTargetOptions.map(({ tone }) => tone).filter(tone => tone.fromMode || tone.fromSingle)
+      : getVisibleTargetTones(singleTargetToneState, legacyMode, tonalCenterMode, patternMajorKey, patternMinorKey,
+        { relativeMode: useRelativeMode || parallelLocrian, intervalRootPitchClass: displayRootPitchClass }),
+    [minorTargetOptions, singleTargetToneState, legacyMode, tonalCenterMode, patternMajorKey, patternMinorKey,
+      useRelativeMode, parallelLocrian, displayRootPitchClass]
   );
+
+  const displayPatterns = useMemo(() => {
+    if (!minorDefinition) return basePatterns;
+    const extras = visibleTargetTones.filter(tone => tone.fromSingle).map(tone => tone.pitchClass);
+    return basePatterns.map(box => applyMinorBoxTargets(box, showMinorTargets, extras));
+  }, [basePatterns, minorDefinition, visibleTargetTones, showMinorTargets]);
 
   const visibleTargetToneByPitchClass = useMemo(
     () => new Map(visibleTargetTones.map((tone) => [tone.pitchClass, tone])),
@@ -374,40 +373,38 @@ function ClassicBoxShapes({
 
   const practiceSteps = useMemo(() => practiceOrdering && scaleFamily === 'pentatonic'
     ? getPracticeBoxSequence(displayPatterns, displayRootPitchClass, {
-      rootIsTarget: visibleTargetToneByPitchClass.has(displayRootPitchClass),
-      skeletonOnly: !showMinorTargets,
+      rootIsTarget: !minorDefinition && visibleTargetToneByPitchClass.has(displayRootPitchClass),
     }) : [],
-  [practiceOrdering, scaleFamily, displayPatterns, displayRootPitchClass, visibleTargetToneByPitchClass, showMinorTargets]);
+  [practiceOrdering, scaleFamily, displayPatterns, displayRootPitchClass, visibleTargetToneByPitchClass, minorDefinition]);
   const isPracticeOrdering = practiceOrdering && scaleFamily === 'pentatonic';
   const practiceRootCount = new Set(practiceSteps.map(step => `${step.stringIndex}-${step.rootFret}`)).size;
   const fretboardEntries = isPracticeOrdering
     ? practiceSteps.map(step => ({ shape: step.shape, step }))
     : displayPatterns.map(shape => ({ shape, step: null }));
 
-  const modeLockedSingleTargetToneIds = useMemo(
-    () => getModeLockedSingleTargetToneIds(legacyMode, majorCenterKey, minorCenterKey, useRelativeMode),
-    [legacyMode, majorCenterKey, minorCenterKey, useRelativeMode]
-  );
-
   const activeChordRootPitchClass = useMemo(
-    () => getChordRootPitchClassFromSymbol(activeChordSymbol),
+    () => getChordPitchClassesFromSymbol(activeChordSymbol)[0] ?? null,
     [activeChordSymbol]
   );
   const rootHaloPitchClass = fretboardMode
     ? displayRootPitchClass
     : activeChordRootPitchClass ?? displayRootPitchClass;
 
-  const pitchClassLabels = useMemo(() => {
-    if (!showIntervalLabels) {
-      if (minorDefinition) {
-        const parentKey = minorMode?.parentKey ?? effectiveScaleKey;
-        const names = spellMinorScaleNotes(parentKey, minorDefinition.intervals);
-        return Object.fromEntries(minorDefinition.intervals.map((interval, index) => [
-          (getPitchClass(parentKey) + interval) % 12, names[index],
-        ]));
-      }
-      return undefined;
+  const minorNoteLabels = useMemo(() => {
+    if (!minorDefinition) return undefined;
+    const parentKey = minorMode?.parentKey ?? effectiveScaleKey;
+    const notes = spellMinorScaleNotes(parentKey, minorDefinition.intervals);
+    // Off can be built from either row. Spell both sixths correctly even
+    // if the previous named scale used the other one.
+    if (selectedSkeletonMode && !minorMode) {
+      const other = selectedSkeletonMode === 'harmonic-minor' ? 'melodic-minor' : 'harmonic-minor';
+      notes.push(spellMinorScaleNotes(parentKey, getMinorScaleDefinition(other).intervals)[5]);
     }
+    return Object.fromEntries(notes.map(note => [getPitchClass(note), note]));
+  }, [minorDefinition, minorMode, selectedSkeletonMode, effectiveScaleKey]);
+
+  const pitchClassLabels = useMemo(() => {
+    if (!showIntervalLabels) return minorNoteLabels;
 
     const labels: Partial<Record<number, string>> = {};
     for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
@@ -419,30 +416,27 @@ function ClassicBoxShapes({
       labels[pitchClass] = fretboardMode.degreeLabels[index];
     });
     return labels;
-  }, [showIntervalLabels, displayRootPitchClass, fretboardMode, minorDefinition, effectiveScaleKey, minorMode]);
+  }, [showIntervalLabels, minorNoteLabels, displayRootPitchClass, fretboardMode, minorDefinition]);
 
   const singleTargetToneOptions = useMemo(
-    () => SINGLE_TARGET_TONE_CONFIGS.map((config) => {
-      const pitchClass = getTargetTonePitchClass(config, majorCenterKey, minorCenterKey);
+    () => minorTargetOptions ?? SINGLE_TARGET_TONE_CONFIGS.map((config) => {
+      const pitchClass = getTargetTonePitchClass(config, patternMajorKey, patternMinorKey);
       const interval = (pitchClass - displayRootPitchClass + 12) % 12;
-      return { config, pitchClass, interval };
+      return { config, pitchClass, interval, toggleId: config.id };
     }).sort((a, b) => a.interval - b.interval || a.config.id.localeCompare(b.config.id)),
-    [majorCenterKey, minorCenterKey, displayRootPitchClass]
+    [minorTargetOptions, patternMajorKey, patternMinorKey, displayRootPitchClass]
   );
 
-  const scaleFamilyLabel = minorMode ? `${minorMode.name} (5 boxes)`
-    : minorDefinition ? `${minorDefinition.label} (5 boxes)` : activeScaleFamily === 'major'
-    ? 'Major (7 modes)'
-    : tonalCenterMode === 'major'
-      ? 'Major Pentatonic (5 boxes)'
-      : 'Minor Pentatonic (5 boxes)';
+  const scaleName = minorMode?.name ?? (selectedSkeletonMode ? 'Middle pinch' : minorDefinition?.label)
+    ?? (tonalCenterMode === 'major' ? 'Major Pentatonic' : 'Minor Pentatonic');
+  const scaleFamilyLabel = `${scaleName} (5 boxes)`;
 
   // Progression recipes describe parallel modes, so transpose the recipe to the modal tonic.
   const progressionRootKey = fretboardMode?.rootName ?? tonalCenterKey;
   const majorCenterForMode = parallelMode?.hasMajorTriad ?? (minorMode?.family === 'major');
   const progressionTonalCenter = minorMode
     ? majorCenterForMode ? 'major' : 'minor'
-    : useRelativeMode && legacyMode !== 'off'
+    : legacyMode !== 'off'
     ? getHexatonicModeTonalCenter(legacyMode)
     : tonalCenterMode;
   const progressionMajorKey = fretboardMode
@@ -452,38 +446,41 @@ function ClassicBoxShapes({
     ? progressionTonalCenter === 'minor' ? progressionRootKey : getRelativeMinorKeyFromMajor(progressionRootKey)
     : minorCenterKey;
 
-  const practiceProgressions = useMemo(
-    () => getPracticeProgressions({
+  const activeModeName = legacyMode !== 'off' ? getHexatonicModeDisplayLabel(legacyMode) : scaleName;
+  const extraLabels = visibleTargetTones.filter(tone => !tone.fromMode).map(tone =>
+    CHROMATIC_DEGREE_LABELS[tone.intervalFromTonalCenter].replace('b', '♭'));
+  const selectionLabel = [`${progressionRootKey} ${activeModeName}`,
+    ...extraLabels].join(' + ');
+
+  const matchedMinor = selectedSkeletonMode && !minorMode && pinchTargets.length === 2 && pinchTargets.includes(2)
+    ? pinchTargets.includes(8) ? 'Harmonic Minor' : pinchTargets.includes(9) ? 'Melodic Minor' : null
+    : null;
+  const modeTargetSummary = minorMode && minorNoteLabels && visibleTargetTones
+    .filter(tone => tone.fromMode)
+    .map(({ pitchClass }) => `${minorNoteLabels[pitchClass]} = ${minorMode.degreeLabels[minorMode.pitchClasses.indexOf(pitchClass)]}`)
+    .join(' · ');
+
+  const practiceProgressions = useMemo(() => {
+    const relativeToRoot = (pc: number) => (pc - displayRootPitchClass + 12) % 12;
+    const visibleTargetIntervals = visibleTargetTones.map(tone => tone.intervalFromTonalCenter);
+    const activeIntervals = [...new Set([...skeletonPitches.map(relativeToRoot), ...visibleTargetIntervals])].sort((a, b) => a - b);
+    return getPracticeProgressions({
       tonalCenterMode: progressionTonalCenter,
       scaleFamily: activeScaleFamily,
       majorCenterKey: progressionMajorKey,
       minorCenterKey: progressionMinorKey,
-      hexatonicMode: isMinorFamily ? 'off' : legacyMode,
-      scaleIntervals: minorMode?.intervals ?? minorDefinition?.intervals ?? fretboardMode?.pitchClasses.map(
-        (pitchClass) => (pitchClass - displayRootPitchClass + 12) % 12
-      ),
-      visibleTargetIntervals: activeScaleFamily === 'pentatonic'
-        ? visibleTargetTones.map((tone) => tone.intervalFromTonalCenter)
-        : [],
-      minorModeIndex: selectedSkeletonMode && minorModeIndex >= 0 ? minorModeIndex : undefined,
+      hexatonicMode: legacyMode,
+      activeTonic: progressionRootKey,
+      activeIntervals,
+      scaleIntervals: fretboardMode?.pitchClasses.map(relativeToRoot)
+        ?? (showMinorTargets ? minorDefinition?.intervals : undefined),
+      visibleTargetIntervals,
+      minorModeIndex: minorMode ? minorModeIndex : undefined,
       parentMinorKey: minorMode?.parentKey,
-    }),
-    [
-      progressionTonalCenter,
-      activeScaleFamily,
-      progressionMajorKey,
-      progressionMinorKey,
-      legacyMode,
-      visibleTargetTones,
-      fretboardMode,
-      displayRootPitchClass,
-      isMinorFamily,
-      minorDefinition,
-      minorModeIndex,
-      selectedSkeletonMode,
-      minorMode,
-    ]
-  );
+    });
+  }, [progressionTonalCenter, activeScaleFamily, progressionMajorKey, progressionMinorKey, legacyMode,
+    progressionRootKey, visibleTargetTones, skeletonPitches, fretboardMode, displayRootPitchClass,
+    showMinorTargets, minorDefinition, minorModeIndex, minorMode]);
 
   const chordCheatSheetData = useMemo(
     () => getChordCheatSheetData(practiceProgressions),
@@ -509,8 +506,7 @@ function ClassicBoxShapes({
 
     const positionsByPattern = displayPatterns.map((shape) => {
       const keys = new Set<string>();
-      const pattern = shape.skeleton && !showMinorTargets ? shape.skeleton.pattern : shape.pattern;
-      pattern.forEach((stringFrets, stringIdx) => {
+      shape.pattern.forEach((stringFrets, stringIdx) => {
         stringFrets.forEach((fret) => {
           keys.add(`${stringIdx}:${fret}`);
         });
@@ -540,7 +536,7 @@ function ClassicBoxShapes({
     });
 
     return byPatternId;
-  }, [displayPatterns, showNotesFromOtherPositions, showMinorTargets]);
+  }, [displayPatterns, showNotesFromOtherPositions]);
 
   const shouldShowPracticePanels = showPracticePanel || showCheatSheetPanel;
   const shouldFloatCheatSheet =
@@ -585,21 +581,21 @@ function ClassicBoxShapes({
     }
   };
 
-  const handleHeptatonicModeSelection = useCallback((modeId: Exclude<HeptatonicSelection, 'off'>) => {
-    const isMinorParent = isMinorScaleFamily(modeId);
-    if (isMinorParent) setMinorModeIndex(0);
-
+  const handleHeptatonicModeSelection = useCallback((modeId: Exclude<HexatonicModeId, 'off'>) => {
     if (hexatonicMode === modeId) {
-      if (!isMinorParent) setHexatonicMode('off');
+      setHexatonicMode('off');
       return;
     }
-
-    const targetTonalCenter = isMinorParent ? 'minor' : getHexatonicModeTonalCenter(modeId);
-    if (targetTonalCenter !== tonalCenterMode) {
-      handleTonalCenterChange(targetTonalCenter);
-    }
+    handleTonalCenterChange(getHexatonicModeTonalCenter(modeId));
     setHexatonicMode(modeId);
-  }, [hexatonicMode, tonalCenterMode, handleTonalCenterChange]);
+  }, [hexatonicMode, handleTonalCenterChange]);
+
+  const selectPinchMode = useCallback((family: PinchFamily, index: number) => {
+    if (!selectedSkeletonMode) handleTonalCenterChange('minor');
+    setHexatonicMode(family);
+    setMinorModeIndex(index);
+    setPinchTargets([]);
+  }, [selectedSkeletonMode, handleTonalCenterChange]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -631,7 +627,9 @@ function ClassicBoxShapes({
         return;
       }
       if (/^[0-7]$/.test(key) && scaleFamily === 'pentatonic') {
-        if (key === '0') {
+        if (selectedSkeletonMode) {
+          if (!e.repeat) selectPinchMode(selectedSkeletonMode, Number(key) - 1);
+        } else if (key === '0') {
           setHexatonicMode('off');
         } else {
           const modeId = HEXATONIC_MODE_OPTIONS[Number(key) - 1].id;
@@ -684,7 +682,7 @@ function ClassicBoxShapes({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectKey, scaleFamily, isMinorFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection, handleTonalCenterChange]);
+  }, [selectKey, selectPinchMode, selectedSkeletonMode, scaleFamily, isMinorFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection, handleTonalCenterChange]);
 
   useEffect(() => {
     if (!shouldShowPracticePanels) {
@@ -745,13 +743,7 @@ function ClassicBoxShapes({
     showBoxControls,
   ]);
 
-  const title = selectedSkeletonMode && minorModeIndex < 0
-    ? `${minorCenterKey} ${minorDefinition?.label} Skeleton - 5 Box Shapes`
-    : minorMode
-    ? `${minorMode.rootName} ${minorMode.name} - 5 Box Shapes`
-    : minorDefinition ? `${minorCenterKey} ${minorDefinition.label} - 5 Box Shapes` : scaleFamily === 'major'
-    ? `${majorCenterKey} Major System - 7 Modal Box Shapes`
-    : `${tonalCenterMode === 'major' ? majorCenterKey : minorCenterKey} ${tonalCenterMode === 'major' ? 'Major' : 'Minor'} Pentatonic - 5 Box Shapes`;
+  const title = `${selectedSkeletonMode ? selectionLabel : tonalCenterKey + ' ' + scaleName} - 5 Box Shapes`;
 
   return (
     <div className="w-full bg-slate-900 min-h-screen">
@@ -885,7 +877,7 @@ function ClassicBoxShapes({
                   )}
                   {scaleFamily === 'pentatonic' && (
                     <>
-                      <DisplaySwitch label="Root follows mode" checked={rootFollowsMode} onChange={setRootFollowsMode} />
+                      <DisplaySwitch label="Root follows mode" checked={rootFollowsMode} onChange={checked => { setRootFollowsMode(checked); setPinchTargets([]); }} />
                       <DisplaySwitch label="Arpeggio colors only (')" checked={arpeggioColorsOnly} onChange={setArpeggioColorsOnly} />
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                         Keep arpeggio notes in color; show other notes and shape overlays in black and white.
@@ -951,7 +943,7 @@ function ClassicBoxShapes({
                   Tonal Center
                 </p>
                 {parallelMode ? (
-                  <p className="text-lg font-semibold text-white">{parallelMode.rootName} {progressionTonalCenter}</p>
+                  <p className="text-lg font-semibold text-white">{parallelMode.rootName} {parallelMode.name}</p>
                 ) : isMinorFamily ? (
                   <p className="text-lg font-semibold text-white">{minorCenterKey} minor</p>
                 ) : <div className={SEGMENT_WRAPPER_CLASS}>
@@ -1027,7 +1019,12 @@ function ClassicBoxShapes({
                     Chord Notes
                   </button>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">Always available without opening a menu.</p>
+                {shouldStackProgressions || shouldStackCheatSheet ? (
+                  <button type="button" className="mt-1 text-xs text-sky-300 hover:underline"
+                    onClick={() => stackedPanelsRef.current?.scrollIntoView({ block: 'start' })}>
+                    Jump to {shouldStackProgressions && shouldStackCheatSheet ? 'panels' : shouldStackProgressions ? 'progressions' : 'chord notes'} ↓
+                  </button>
+                ) : <p className="mt-1 text-xs text-slate-400">Chords follow the notes on the boards.</p>}
               </div>
             </div>
 
@@ -1055,111 +1052,117 @@ function ClassicBoxShapes({
               <div className="mt-4 space-y-3 text-center">
                 <div className="flex flex-col items-center">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Parent Scale Family
+                    Skeleton
                   </p>
-                  <div className={SEGMENT_WRAPPER_CLASS}>
+                  <div className={`${SEGMENT_WRAPPER_CLASS} max-sm:grid max-sm:grid-cols-2 [&>button]:max-sm:px-2`}>
                     <button type="button" aria-pressed={!selectedSkeletonMode}
-                      onClick={() => setHexatonicMode('off')}
-                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Diatonic</button>
-                    {SKELETON_MODE_OPTIONS.map((option) => (
-                      <button key={option.id} type="button" aria-pressed={selectedSkeletonMode === option.id}
-                        onClick={() => handleHeptatonicModeSelection(option.id)}
-                        className={getSegmentButtonClass(selectedSkeletonMode === option.id)}>
-                        <span className="block">{option.label}</span>
-                        <span className="block text-[10px] text-amber-300">Raised-seventh skeleton</span>
-                      </button>
-                    ))}
+                      onClick={() => { if (selectedSkeletonMode) setHexatonicMode('off'); }}
+                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Ordinary pentatonic</button>
+                    <button type="button" aria-pressed={!!selectedSkeletonMode}
+                      onClick={() => { if (!selectedSkeletonMode) selectPinchMode('harmonic-minor', -1); }}
+                      className={getSegmentButtonClass(!!selectedSkeletonMode)}>Middle pinch</button>
                   </div>
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Heptatonic Modes
+                  {selectedSkeletonMode && (parallelMode && minorModeIndex > 0 ? (
+                    <p className="mt-2 text-sm text-slate-300">Root follows mode is off. The shapes adjust around the selected tonic.</p>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-300">
+                      Parent skeleton 1 · ♭3 · 4 · 5 · 7
+                      {' · '}Raise ♭7 one fret. <span className="text-amber-300">{minorNoteLabels?.[(getPitchClass(minorCenterKey) + 11) % 12]} → {minorCenterKey}</span>
+                    </p>
+                  ))}
+                  <p className="mb-2 mt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    {selectedSkeletonMode ? 'Heptatonic Modes' : 'Diatonic Modes'}
                   </p>
-                  <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10">
-                    {selectedSkeletonMode ? <>
-                      <button type="button" aria-pressed={minorModeIndex < 0}
-                        onClick={() => setMinorModeIndex(-1)}
-                        className={getSegmentButtonClass(minorModeIndex < 0)}>Off</button>
-                      {MINOR_MODE_NAMES[selectedSkeletonMode].map((name, index) => (
-                        <button key={name} type="button" aria-pressed={minorModeIndex === index}
-                          onClick={() => setMinorModeIndex(index)}
-                          className={getSegmentButtonClass(minorModeIndex === index)}>{name}</button>
-                      ))}
-                    </> : <>
-                    <button
-                      type="button"
-                      onClick={() => setHexatonicMode('off')}
-                      aria-pressed={hexatonicMode === 'off'}
-                      aria-keyshortcuts="0"
-                      className={getSegmentButtonClass(hexatonicMode === 'off')}
-                    >
-                      Off
-                    </button>
-                    {HEXATONIC_MODE_OPTIONS.map((modeOption, index) => {
-                      const isActive = hexatonicMode === modeOption.id;
-                      return (
-                        <button
-                          key={modeOption.id}
-                          type="button"
-                          onClick={() => handleHeptatonicModeSelection(modeOption.id)}
-                          aria-pressed={isActive}
-                          aria-keyshortcuts={String(index + 1)}
-                          className={getSegmentButtonClass(isActive)}
-                          title={useRelativeMode ? `${modeOption.label} from ${majorCenterKey} major` : modeOption.description}
-                        >
-                          {modeOption.label}
-                        </button>
-                      );
-                    })}
-                    </>}
-                  </div>
+                  {selectedSkeletonMode ? (
+                    <MiddlePinchModes minorKey={minorCenterKey} family={selectedSkeletonMode} index={minorModeIndex}
+                      rootFollowsMode={rootFollowsMode} onSelect={selectPinchMode} />
+                  ) : (
+                    <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setHexatonicMode('off')}
+                        aria-pressed={hexatonicMode === 'off'}
+                        aria-keyshortcuts="0"
+                        className={getSegmentButtonClass(hexatonicMode === 'off')}
+                      >
+                        Off
+                      </button>
+                      {HEXATONIC_MODE_OPTIONS.map((modeOption, index) => {
+                        const isActive = hexatonicMode === modeOption.id;
+                        return (
+                          <button
+                            key={modeOption.id}
+                            type="button"
+                            onClick={() => handleHeptatonicModeSelection(modeOption.id)}
+                            aria-pressed={isActive}
+                            aria-keyshortcuts={String(index + 1)}
+                            className={getSegmentButtonClass(isActive)}
+                            title={useRelativeMode ? `${modeOption.label} from ${majorCenterKey} major` : modeOption.description}
+                          >
+                            {modeOption.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   {!selectedSkeletonMode && (
                     <p className="mt-1 text-xs text-slate-400">
                       Keys: 0 Off · 1 Ionian · 2 Dorian · 3 Phrygian · 4 Lydian · 5 Mixolydian · 6 Aeolian · 7 Locrian
                     </p>
                   )}
-                  {fretboardMode && hexatonicMode !== 'off' && (
+                  {fretboardMode && (
+                    <div className="mt-1 flex flex-wrap justify-center gap-x-3 text-sm">
+                      <span className="text-slate-300">
+                        {minorMode?.parentKey ?? fretboardMode.rootName} {minorMode ? minorDefinition?.label : activeModeName}
+                        {minorMode && minorModeIndex !== 0 && ` → ${minorMode.rootName} ${minorMode.name}`}
+                      </span>
+                      {modeTargetSummary && <span className="text-sky-300">{modeTargetSummary}</span>}
+                    </div>
+                  )}
+                  {selectedSkeletonMode && !minorMode && (
                     <p className="mt-1 text-xs text-slate-400">
-                      {minorMode?.parentKey ?? fretboardMode.rootName} {selectedSkeletonMode
-                        ? minorDefinition?.label
-                        : getHexatonicModeDisplayLabel(legacyMode === 'off' ? 'aeolian' : legacyMode)}
-                      {minorMode && minorModeIndex !== 0 && ` → ${minorMode.rootName} ${minorMode.name}`}
+                      {visibleTargetTones.length === 0 ? 'Five-note skeleton only. Choose a mode or add targets below.'
+                        : matchedMinor ? `Matches ${minorCenterKey} ${matchedMinor}` : selectionLabel}
                     </p>
                   )}
-                  {selectedSkeletonMode && minorDefinition && (
-                    <div className="mt-3 space-y-2 text-sm text-slate-300">
-                      {parallelMode && minorModeIndex !== 0 ? (
-                        <p>{parallelMode.degreeLabels.join(' · ')}</p>
-                      ) : (
-                        <p>Parent skeleton {minorDefinition.skeletonIntervals.map((interval) => CHROMATIC_DEGREE_LABELS[interval].replace('b', '♭')).join(' · ')}
-                          {' · Targets '}{minorDefinition.targetIntervals.map((interval) => CHROMATIC_DEGREE_LABELS[interval].replace('b', '♭')).join(' · ')}</p>
-                      )}
-                      {minorModeIndex < 0 && <p className="text-xs text-slate-400">Five-note skeleton only. Choose a mode to add its two target tones.</p>}
-                    </div>
+                  {parallelMode && minorModeIndex > 0 && (
+                    <p className="mt-1 text-sm text-slate-300">{parallelMode.degreeLabels.join(' · ')}</p>
                   )}
                 </div>
 
-                {!selectedSkeletonMode && <div className="flex flex-col items-center">
+                <div className="flex flex-col items-center">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                     Single-Note Targets
                   </p>
                   <div className="grid w-full grid-cols-2 gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10 sm:grid-cols-3 lg:flex lg:items-stretch lg:justify-center">
-                    {singleTargetToneOptions.map(({ config, pitchClass, interval }) => {
+                    {singleTargetToneOptions.map(option => {
+                      const { config, pitchClass, interval } = option;
                       const isVisible = visibleTargetToneByPitchClass.has(pitchClass);
-                      const isLockedByMode = modeLockedSingleTargetToneIds.has(config.id);
+                      const isLockedByMode = visibleTargetToneByPitchClass.get(pitchClass)?.fromMode ?? false;
                       const modeDegreeIndex = fretboardMode?.pitchClasses.indexOf(pitchClass) ?? -1;
-                      const intervalLabel = fretboardMode?.degreeLabels[modeDegreeIndex] ?? getIntervalLabelFromSemitones(interval);
-                      const intervalEffectDescription = getIntervalEffectDescriptionFromSemitones(interval);
+                      const fallbackLabel = getIntervalLabelFromSemitones(interval);
+                      const intervalLabel = fretboardMode?.degreeLabels[modeDegreeIndex]
+                        ?? (selectedSkeletonMode ? fallbackLabel.replace('b', '♭') : fallbackLabel);
+                      const intervalEffectDescription = getIntervalEffectDescriptionFromSemitones(interval, intervalLabel);
                       return (
                         <button
-                          key={config.id}
+                          key={pitchClass}
                           type="button"
+                          aria-pressed={isVisible}
                           disabled={isLockedByMode}
                           onClick={() => {
                             if (isLockedByMode) {
                               return;
                             }
+                            if (!('toggleId' in option)) {
+                              setPinchTargets(current => current.includes(interval)
+                                ? current.filter(value => value !== interval)
+                                : [...current, interval].sort((a, b) => a - b));
+                              return;
+                            }
                             setSingleTargetToneState((current) => ({
                               ...current,
-                              [config.id]: !current[config.id],
+                              [option.toggleId]: !current[option.toggleId],
                             }));
                           }}
                           className={[
@@ -1185,7 +1188,7 @@ function ClassicBoxShapes({
                       );
                     })}
                   </div>
-                </div>}
+                </div>
               </div>
             )}
             </div>
@@ -1224,8 +1227,7 @@ function ClassicBoxShapes({
                   ? `relative gap-5 ${twoColumns ? 'columns-2' : 'columns-1'}`
                   : 'relative flex flex-col gap-1'}>
                 {fretboardEntries.map(({ shape: shapeData, step }, stepIndex) => {
-                let patternForRender = shapeData.skeleton && !showMinorTargets
-                  ? shapeData.skeleton.pattern : shapeData.pattern;
+                let patternForRender = shapeData.pattern;
                 const markers: FretboardMarker[] = [];
                 if (step) markers.push({ positions: [[step.stringIndex, step.rootFret]],
                   stroke: '#7dd3fc', strokeWidth: 3, ringOffset: 9 });
@@ -1240,7 +1242,7 @@ function ClassicBoxShapes({
                   };
                 }[] = [];
                 const focusedShapeOverlays = (activeScaleFamily === 'pentatonic' || isMinorFamily) && showRectangleAndStack
-                  ? buildBoxOverlays(shapeData, majorCenterKey)
+                  ? buildBoxOverlays(shapeData, patternMajorKey)
                   : [];
                 const faintOtherShapeOverlays = (activeScaleFamily === 'pentatonic' || isMinorFamily)
                   && showRectangleAndStack
@@ -1248,7 +1250,7 @@ function ClassicBoxShapes({
                   ? displayPatterns
                     .filter((otherShape) => otherShape.id !== shapeData.id)
                     .flatMap((otherShape) => (
-                      buildBoxOverlays(otherShape, majorCenterKey).map((overlay, overlayIndex) => ({
+                      buildBoxOverlays(otherShape, patternMajorKey).map((overlay, overlayIndex) => ({
                         ...overlay,
                         id: `other-${otherShape.id}-${overlay.id}-${overlayIndex}`,
                         strokeWidth: Math.max(1.4, (overlay.strokeWidth ?? 2.5) - 0.9),
@@ -1570,13 +1572,13 @@ function ClassicBoxShapes({
                 }
 
                 return (
-                  <div key={step?.id ?? shapeData.id} className={step ? 'mb-4 break-inside-avoid rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
+                  <div key={step?.id ?? shapeData.shapeNumber} className={step ? 'mb-4 break-inside-avoid rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
                   {step && <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-slate-300">
                     <span className="font-semibold text-sky-200">{stepIndex + 1}. String {6 - step.stringIndex} · {progressionRootKey} at {step.rootFret === 0 ? 'open string' : `fret ${step.rootFret}`}</span>
                     <span>{step.direction === 'behind' ? 'Behind the root' : 'Toward the bridge'}{step.rootFret === 0 && ' · Open-string start'}</span>
                   </p>}
                   <ScalePatternFretboard
-                    key={`${scaleFamily}-${selectedMajorKey}-${effectiveScaleKey}-${shapeData.id}`}
+                    key={`${scaleFamily}-${effectiveScaleKey}-${shapeData.shapeNumber}`}
                     title={shapeData.label}
                     positionLabel={showPositionLabels ? getBoxPositionLabel(shapeData, displayRootPitchClass) : undefined}
                     selectedKey={effectiveScaleKey}
@@ -1635,6 +1637,7 @@ function ClassicBoxShapes({
                   majorCenterKey={progressionMajorKey}
                   minorCenterKey={progressionMinorKey}
                   scaleFamilyLabel={scaleFamilyLabel}
+                  selectionLabel={selectionLabel}
                   progressions={practiceProgressions}
                   panelHeightPx={floatingPanelPositions.viewportHeight - floatingPanelPositions.rightPanelTop - 12}
                   onActiveChordPitchClassesChange={setActiveChordPitchClasses}
@@ -1646,7 +1649,7 @@ function ClassicBoxShapes({
             )}
 
             {shouldShowPracticePanels && (shouldStackCheatSheet || shouldStackProgressions) && (
-              <div className="mt-4 space-y-3">
+              <div ref={stackedPanelsRef} className="mx-auto mt-4 flex max-w-6xl scroll-mt-36 flex-col items-start justify-center gap-3 lg:flex-row">
                 {shouldStackCheatSheet && (
                   <ChordCheatSheetPanel
                     data={chordCheatSheetData}
@@ -1664,6 +1667,7 @@ function ClassicBoxShapes({
                     majorCenterKey={progressionMajorKey}
                     minorCenterKey={progressionMinorKey}
                     scaleFamilyLabel={scaleFamilyLabel}
+                    selectionLabel={selectionLabel}
                     progressions={practiceProgressions}
                     onActiveChordPitchClassesChange={setActiveChordPitchClasses}
                     onActiveChordSymbolChange={setActiveChordSymbol}

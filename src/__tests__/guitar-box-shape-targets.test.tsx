@@ -244,7 +244,7 @@ describe('pentatonic box arpeggio colors', () => {
     fireEvent.click(arpeggioSwitch());
     expect(box).toHaveAttribute('data-root', '4');
     expect(JSON.parse(box.dataset.labels!)[4]).toBe('1');
-    expect(colorPitchClasses()).toEqual([9, 0, 4]);
+    expect(colorPitchClasses()).toEqual([4, 7, 11]);
     expect(boxPatterns()).toEqual(dorianPatterns);
   });
 
@@ -285,7 +285,8 @@ describe('pentatonic box arpeggio colors', () => {
     { parent: 'Melodic Minor', mode: 'Lydian Dominant', root: 9, chord: [9, 1, 4] },
   ])('switches $mode to the paired major tonic and back with Root follows mode', ({ parent, mode, root, chord }) => {
     renderMinorBoxes('E');
-    fireEvent.click(button(`${parent} Raised-seventh skeleton`));
+    fireEvent.click(button('Middle pinch'));
+    fireEvent.click(button(parent));
     fireEvent.click(button(mode));
     const original = boxPatterns();
 
@@ -317,7 +318,7 @@ describe('pentatonic box arpeggio colors', () => {
 
   it('uses the major third and altered fifth for the Altered mode', () => {
     renderMinorBoxes('A');
-    fireEvent.click(button('Melodic Minor Raised-seventh skeleton'));
+    fireEvent.click(button('Middle pinch'));
     fireEvent.click(button('Altered'));
 
     fireEvent.click(button('Settings'));

@@ -725,6 +725,21 @@ export function getBoxScaleFamilyOptions(): BoxScaleFamilyOption[] {
   ];
 }
 
+// An open string cannot move below the nut. Keep every selected pitch
+// playable by restoring missing notes on the nearest string within reach.
+function restoreClippedPitches(box: BoxShapePattern, pattern: number[][], pitches: number[]) {
+  for (const pitch of pitches) {
+    if (pattern.some((frets, string) => frets.some(fret => pitchClassAtPosition(string, fret) === pitch))) continue;
+    const [nearest] = pattern.flatMap((_, string) =>
+      findFretsForPitchClassOnString(string, pitch).map(fret => ({
+        string, fret, distance: Math.max(box.windowStart - fret, fret - box.windowEnd, 0),
+      }))
+    ).sort((a, b) => a.distance - b.distance || a.fret - b.fret);
+    pattern[nearest.string].push(nearest.fret);
+    if (nearest.string === 0 || nearest.string === 5) pattern[5 - nearest.string].push(nearest.fret);
+  }
+}
+
 export function deformParallelMinorBoxes(
   boxes: BoxShapePattern[],
   anchorKey: string,
@@ -759,22 +774,7 @@ export function deformParallelMinorBoxes(
       const pattern = box.pattern.map((frets, string) => frets.map(fret =>
         fret + (shifts.get((pitchClassAtPosition(string, fret) - root + 12) % 12) ?? 0)
       ).filter(bounded));
-      const present = new Set(pattern.flatMap((frets, string) => frets.map(fret => pitchClassAtPosition(string, fret))));
-      // An open string cannot move below the nut. If that removes the only
-      // instance of a scale tone, put it on the closest string within reach.
-      for (const pitch of pitchClasses.filter(pc => !present.has(pc))) {
-        const candidates = box.pattern.flatMap((_, string) =>
-          findFretsForPitchClassOnString(string, pitch).map(fret => ({
-            string,
-            fret,
-            distance: Math.max(box.windowStart - fret, fret - box.windowEnd, 0),
-          }))
-        );
-        candidates.sort((a, b) => a.distance - b.distance || a.fret - b.fret);
-        const note = candidates[0];
-        pattern[note.string].push(note.fret);
-        if (note.string === 0 || note.string === 5) pattern[5 - note.string].push(note.fret);
-      }
+      restoreClippedPitches(box, pattern, pitchClasses);
 
       return recalculateShapeDerivedFields({
         ...box,
@@ -966,6 +966,37 @@ function generateFiveMajorBoxes(keyRoot: string): BoxShapePattern[] {
   });
 }
 
+// Manual targets and mode shortcuts share fingerings, including the reach
+// around the nut and the melodic sixth just below the leading tone.
+function addMinorTargets(
+  skeleton: number[][], root: number, shapeNumber: number, targets: number[], raisedSeventh: boolean,
+) {
+  const openEFirstBox = raisedSeventh && root === STANDARD_TUNING_PCS[0] && shapeNumber === 1;
+  return skeleton.map((frets, string) => {
+    if (!frets.length) return [];
+    const reachFourthFret = openEFirstBox && (string === 1 || string === 2);
+    const extra = collectScaleFretsForString(string, root, targets,
+      Math.max(0, frets[0] - 1), reachFourthFret ? 4 : Math.min(MAX_FRET, frets[frets.length - 1] + 1));
+    if (raisedSeventh && targets.includes(9)) {
+      frets.filter(fret => fret >= 2 && pitchClassAtPosition(string, fret) === (root + 11) % 12)
+        .forEach(fret => extra.push(fret - 2));
+    }
+    return [...new Set([...frets, ...extra])].sort((a, b) => a - b);
+  });
+}
+
+export function applyMinorBoxTargets(box: BoxShapePattern, includeMode: boolean, extraPitches: number[]) {
+  if (!box.skeleton || (includeMode && !extraPitches.length)) return box;
+  const root = getPitchClass(box.keyRoot);
+  const base = includeMode ? box.pattern : box.skeleton.pattern;
+  if (!extraPitches.length) return { ...box, pattern: base };
+  const custom = addMinorTargets(box.skeleton.pattern, root, box.shapeNumber,
+    extraPitches.map(pc => (pc - root + 12) % 12), true);
+  const pattern = base.map((frets, string) => [...new Set([...frets, ...custom[string]])].sort((a, b) => a - b));
+  restoreClippedPitches(box, pattern, extraPitches);
+  return recalculateShapeDerivedFields({ ...box, pattern: pattern.map(frets => frets.sort((a, b) => a - b)) }, root);
+}
+
 function generateMinorBoxes(
   keyRoot: string,
   family: MinorScaleFamily,
@@ -975,8 +1006,6 @@ function generateMinorBoxes(
   const definition = getMinorScaleDefinition(family, strategy);
   const skeletonTonic = getNoteName((rootPitchClass + definition.skeletonTonicOffset) % 12);
   const deformation = { rootPitchClass, degreeShifts: definition.degreeShifts };
-  const placeSixthBeforeSeventh = family === 'melodic-minor' && strategy === 'deformed';
-  const seventhPitchClass = (rootPitchClass + 11) % 12;
 
   // Transpose complete E-minor templates before folding octaves. Generating at
   // high frets first would truncate the last boxes at the 24-fret boundary.
@@ -987,23 +1016,8 @@ function generateMinorBoxes(
     sourcePattern = sourcePattern.map((frets) => frets.map((fret) => fret + octaveShift));
     skeletonPattern = deformSkeletonPattern(sourcePattern, deformation);
 
-    const openEFirstBox = rootPitchClass === STANDARD_TUNING_PCS[0] && template.shapeNumber === 1
-      && (family === 'harmonic-minor' || placeSixthBeforeSeventh);
-    const pattern = skeletonPattern.map((frets, stringIndex) => {
-      // The nut rules out fret -1 on G and D. Reach for F♯ on D and,
-      // in melodic minor only, C♯ on A. Harmonic minor's C stays at fret 3.
-      const reachFourthFret = openEFirstBox && (stringIndex === 1 || stringIndex === 2);
-      const targets = collectScaleFretsForString(
-        stringIndex, rootPitchClass, definition.targetIntervals,
-        Math.max(0, frets[0] - 1), reachFourthFret ? 4 : Math.min(MAX_FRET, frets[frets.length - 1] + 1)
-      );
-      // The target window already includes harmonic minor's ♭6 beside the 5.
-      // Only melodic minor needs the extra reach to play the 6 before the 7.
-      const sixths = placeSixthBeforeSeventh ? frets
-        .filter((fret) => fret >= 2 && pitchClassAtPosition(stringIndex, fret) === seventhPitchClass)
-        .map((fret) => fret - 2) : [];
-      return [...new Set([...frets, ...targets, ...sixths])].sort((a, b) => a - b);
-    });
+    const pattern = addMinorTargets(skeletonPattern, rootPitchClass, template.shapeNumber,
+      definition.targetIntervals, definition.degreeShifts[10] === 1);
     return recalculateShapeDerivedFields({
       ...template,
       id: `${family}-${strategy}-${template.shapeNumber}`,

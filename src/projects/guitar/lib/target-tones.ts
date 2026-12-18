@@ -169,12 +169,14 @@ const ROMAN_NUMERAL_LABEL_BY_SEMITONES: Record<number, string> = {
 };
 
 const INTERVAL_EFFECT_DESCRIPTION_BY_SEMITONES: Record<number, string> = {
+  0: 'Tonic, the point of rest',
   1: 'Tense half-step pull',
   2: 'Smooth, floating extension',
   3: 'Classic blues bite',
   4: 'Bright major-color lift',
   5: 'Suspended open color',
   6: 'Tritone tension bite',
+  7: 'Stable perfect fifth',
   8: 'Borrowed-minor shadow',
   9: 'Warm soulful color',
   10: 'Dominant blues pull',
@@ -248,7 +250,7 @@ export const HEXATONIC_MODE_OPTIONS: HexatonicModeOption[] = [
   {
     id: 'locrian',
     label: 'Locrian',
-    description: 'Add b2 and b5 over minor pentatonic',
+    description: 'Add 1 and b5 to the minor pentatonic a whole step below the root',
     toneIds: ['flatSecond', 'flatFive'],
     tonalCenter: 'minor',
   },
@@ -331,14 +333,14 @@ const MODE_INDEX_BY_ID: Record<Exclude<HexatonicModeId, 'off'>, number> = {
   locrian: 6,
 };
 
-export function getRelativeHeptatonicMode(modeId: HexatonicModeId, majorCenterKey: string) {
+export function getRelativeHeptatonicMode(modeId: HexatonicModeId, majorCenterKey: string, fixedRoot?: string) {
   if (modeId === 'off') {
     return null;
   }
 
   const modeIndex = MODE_INDEX_BY_ID[modeId];
   const mode = MAJOR_MODE_DEFINITIONS[modeIndex];
-  const rootName = getMajorScaleNotes(majorCenterKey)[modeIndex];
+  const rootName = fixedRoot ?? getMajorScaleNotes(majorCenterKey)[modeIndex];
   const rootPitchClass = getPitchClass(rootName);
   return {
     rootName,
@@ -482,7 +484,18 @@ export function getRomanNumeralLabelFromSemitones(semitones: number): string {
   return ROMAN_NUMERAL_LABEL_BY_SEMITONES[((semitones % 12) + 12) % 12] ?? `${semitones}`;
 }
 
-export function getIntervalEffectDescriptionFromSemitones(semitones: number): string {
+const ALTERED_DEGREE_EFFECTS: Record<string, string> = {
+  '♯2': 'Half step below 3',
+  '♯4': 'Lift toward the fifth',
+  '♯5': 'Augmented fifth tension',
+  '♭4': 'Half step above ♭3',
+  '♭♭7': 'Diminished seventh',
+  '♭9': 'Half step above the root',
+  '♯9': 'Blues tension against 3',
+};
+
+export function getIntervalEffectDescriptionFromSemitones(semitones: number, degree?: string): string {
+  if (degree && ALTERED_DEGREE_EFFECTS[degree]) return ALTERED_DEGREE_EFFECTS[degree];
   const normalized = ((semitones % 12) + 12) % 12;
   return INTERVAL_EFFECT_DESCRIPTION_BY_SEMITONES[normalized] ?? 'Color extension target';
 }
@@ -511,4 +524,27 @@ export function getTargetToneToggleLabel(
     minorCenterKey
   );
   return `Add ${getIntervalLabelFromSemitones(interval)} targets`;
+}
+
+// Seven choices always fill the chromatic complement of the *played* skeleton.
+// With a fixed root the five pitches may move, so a hard-coded list of degrees
+// from the parent minor would put switches on notes already under the fingers.
+export function getMinorTargetOptions(
+  skeleton: number[], modeTargets: number[], manualIntervals: number[], root: number, minorRoot: number,
+) {
+  const paletteIds = [
+    'majorSeventh', 'flatSecond', 'majorSecond', 'majorThird', 'majorThird', 'majorSecond',
+    'flatFive', 'flatFive', 'flatSix', 'majorSixth', 'flatSeven', 'majorSeventh',
+  ] as const;
+  return Array.from({ length: 12 }, (_, interval) => {
+    const pitchClass = (interval + root) % 12;
+    const config = TARGET_TONE_BY_ID[paletteIds[(pitchClass - minorRoot + 12) % 12]];
+    const fromMode = modeTargets.includes(pitchClass);
+    const tone: VisibleTargetTone = {
+      pitchClass, intervalFromTonalCenter: interval, toneIds: [], fromMode,
+      fromSingle: !fromMode && manualIntervals.includes(interval),
+      palette: config.palette, preferFlatName: config.preferFlatName,
+    };
+    return { config, pitchClass, interval, tone };
+  }).filter(({ pitchClass }) => !skeleton.includes(pitchClass));
 }

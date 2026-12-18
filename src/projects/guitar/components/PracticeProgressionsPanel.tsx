@@ -19,6 +19,7 @@ interface PracticeProgressionsPanelProps {
   majorCenterKey: string;
   minorCenterKey: string;
   scaleFamilyLabel: string;
+  selectionLabel?: string;
   progressions: PracticeProgression[];
   panelHeightPx?: number;
   onActiveChordPitchClassesChange?: (pitchClasses: number[] | null) => void;
@@ -49,26 +50,6 @@ interface LooperSyncModalProps {
 const LOOP_SYNC_STORAGE_KEY = 'guitar:loop-sync-configs:v1';
 const BACKING_TRACK_DEFAULT_BPM = 84;
 const BACKING_TRACK_BEATS_PER_CHORD = 4;
-const NOTE_NAME_TO_PITCH_CLASS: Record<string, number> = {
-  C: 0,
-  'C#': 1,
-  Db: 1,
-  D: 2,
-  'D#': 3,
-  Eb: 3,
-  E: 4,
-  F: 5,
-  'F#': 6,
-  Gb: 6,
-  G: 7,
-  'G#': 8,
-  Ab: 8,
-  A: 9,
-  'A#': 10,
-  Bb: 10,
-  B: 11,
-  Cb: 11,
-};
 
 interface AutoStateEvent {
   stateIndex: number;
@@ -85,54 +66,16 @@ function getBackingTrackChordDurationMs(bpm: number): number {
   return (60_000 / safeBpm) * BACKING_TRACK_BEATS_PER_CHORD;
 }
 
-function getChordRootPitchClass(chordSymbol: string): number | null {
-  const rootMatch = chordSymbol.match(/^([A-G](?:#|b)?)/);
-  if (!rootMatch) {
-    return null;
-  }
-  return NOTE_NAME_TO_PITCH_CLASS[rootMatch[1]] ?? null;
-}
-
-function buildChordMidiVoicing(chordSymbol: string | null | undefined): number[] {
-  if (typeof chordSymbol !== 'string') {
-    return [];
-  }
-
+function buildChordMidiVoicing(chordSymbol: string): number[] {
   const chordPitchClasses = [...new Set(getChordPitchClassesFromSymbol(chordSymbol))];
   if (chordPitchClasses.length === 0) {
     return [];
   }
 
-  const rootPitchClass = getChordRootPitchClass(chordSymbol);
-  const orderedPitchClasses = [...chordPitchClasses].sort((left, right) => {
-    if (rootPitchClass === null) {
-      return left - right;
-    }
-    return ((left - rootPitchClass + 12) % 12) - ((right - rootPitchClass + 12) % 12);
-  });
-
-  const rootBaseMidi = rootPitchClass === null ? 45 : 48 + rootPitchClass;
-  let previousMidi = 40;
-
-  return orderedPitchClasses.map((pitchClass, idx) => {
-    let midi = rootBaseMidi + (rootPitchClass === null
-      ? pitchClass
-      : ((pitchClass - rootPitchClass + 12) % 12));
-
-    while (idx > 0 && midi <= previousMidi) {
-      midi += 12;
-    }
-
-    while (midi < 43) {
-      midi += 12;
-    }
-    while (midi > 74) {
-      midi -= 12;
-    }
-
-    previousMidi = midi;
-    return midi;
-  });
+  const rootPitchClass = chordPitchClasses[0];
+  return chordPitchClasses
+    .map((pitchClass) => 48 + rootPitchClass + ((pitchClass - rootPitchClass + 12) % 12))
+    .sort((a, b) => a - b);
 }
 
 function getAutoLockRequirements(
@@ -1243,7 +1186,7 @@ function LooperSyncModal({
 
 function getElapsedMs(transport: LoopTransportState, nowMs: number, loopDurationMs: number): number {
   if (transport.status === 'playing') {
-    return (nowMs - transport.startedAtMs + loopDurationMs) % loopDurationMs;
+    return Math.max(0, nowMs - transport.startedAtMs) % loopDurationMs;
   }
 
   return transport.pausedElapsedMs % loopDurationMs;
@@ -1255,6 +1198,7 @@ export default function PracticeProgressionsPanel({
   majorCenterKey,
   minorCenterKey,
   scaleFamilyLabel,
+  selectionLabel,
   progressions,
   panelHeightPx,
   onActiveChordPitchClassesChange,
@@ -1329,14 +1273,13 @@ export default function PracticeProgressionsPanel({
     window.localStorage.setItem(LOOP_SYNC_STORAGE_KEY, JSON.stringify(syncConfigsByKey));
   }, [syncConfigsByKey, syncConfigsLoaded]);
 
-  useEffect(() => {
-    return () => {
-      if (backingAudioContextRef.current) {
-        void backingAudioContextRef.current.close();
-        backingAudioContextRef.current = null;
-      }
-    };
-  }, []);
+  // Silence any scheduled notes as soon as a track is paused, replaced or removed.
+  useEffect(() => () => {
+    if (backingAudioContextRef.current) {
+      void backingAudioContextRef.current.close();
+      backingAudioContextRef.current = null;
+    }
+  }, [backingTransport]);
 
   useEffect(() => {
     const isLoopSyncPlaying = transport?.status === 'playing';
@@ -1358,28 +1301,20 @@ export default function PracticeProgressionsPanel({
   }, [transport, backingTransport]);
 
   useEffect(() => {
-    if (!transport) {
-      return;
+    if (selectedProgressionKey && !progressionByKey.has(selectedProgressionKey)) {
+      setSelectedProgressionKey(null);
+      setOptionsWheelForKey(null);
+      setSyncModalForKey(null);
     }
-    if (!progressionByKey.has(transport.progressionKey)) {
+    if (transport && !progressionByKey.has(transport.progressionKey)) {
       setTransport(null);
     }
-  }, [transport, progressionByKey]);
-
-  useEffect(() => {
-    if (!backingTransport) {
-      return;
-    }
-    if (!progressionByKey.has(backingTransport.progressionKey)) {
+    if (backingTransport && !progressionByKey.has(backingTransport.progressionKey)) {
       setBackingTransport(null);
     }
-  }, [backingTransport, progressionByKey]);
+  }, [selectedProgressionKey, transport, backingTransport, progressionByKey]);
 
   useEffect(() => {
-    if (!showAllActiveChordTones) {
-      onActiveChordPitchClassesChange?.(null);
-    }
-
     const activeLoopTransport = transport && transport.status !== 'stopped'
       ? transport
       : null;
@@ -1450,7 +1385,7 @@ export default function PracticeProgressionsPanel({
       return;
     }
 
-    const reportKey = `${reportKeyPrefix}:${activeTransport.progressionKey}:${activeTransport.status}:${activeChordIndex}:${activeChordSymbol}`;
+    const reportKey = `${reportKeyPrefix}:${activeTransport.progressionKey}:${activeTransport.status}:${activeChordIndex}:${activeChordSymbol}:${showAllActiveChordTones}`;
     if (lastReportedActiveChordKeyRef.current === reportKey) {
       return;
     }
@@ -1549,6 +1484,7 @@ export default function PracticeProgressionsPanel({
   };
 
   const handleAutoSyncDetected = (config: LoopSyncConfig, startedAtMs: number) => {
+    setNowMs(performance.now());
     setSyncConfigsByKey((current) => ({
       ...current,
       [config.progressionKey]: config,
@@ -1635,6 +1571,7 @@ export default function PracticeProgressionsPanel({
       return;
     }
     const now = performance.now();
+    setNowMs(now);
     setBackingTransport(null);
     lastPlayedBackingChordRef.current = null;
 
@@ -1671,6 +1608,7 @@ export default function PracticeProgressionsPanel({
     }
 
     const now = performance.now();
+    setNowMs(now);
     setTransport(null);
     lastPlayedBackingChordRef.current = null;
 
@@ -1820,15 +1758,13 @@ export default function PracticeProgressionsPanel({
     setSyncModalForKey((current) => (
       current === progressionKey ? null : current
     ));
-    onActiveChordPitchClassesChange?.(null);
-    onActiveChordSymbolChange?.(null);
   };
 
   return (
     <>
       <aside
         ref={panelContainerRef}
-        className="flex w-full max-w-full flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-800 shadow-xl lg:max-w-[320px]"
+        className="flex w-full max-w-full flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-800 shadow-xl"
         onWheelCapture={handlePanelWheel}
         style={{
           height: resolvedPanelHeightPx ? `${resolvedPanelHeightPx}px` : undefined,
@@ -1836,9 +1772,14 @@ export default function PracticeProgressionsPanel({
         }}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
-            Practice Progressions
-          </h2>
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
+              Practice Progressions
+            </h2>
+            {selectionLabel && (
+              <p className="mt-1 text-xs font-semibold text-sky-200" aria-live="polite">{selectionLabel}</p>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -1855,20 +1796,17 @@ export default function PracticeProgressionsPanel({
             resolvedPanelHeightPx ? 'min-h-0 flex-1' : 'max-h-[70vh]'
           } overscroll-contain`}
         >
-          <div className="space-y-1 text-[11px] text-slate-400">
-            <p>
-              Tonal center:{' '}
-              <span className="font-semibold text-slate-200">{tonalKey} {tonalCenterMode}</span>
-            </p>
-            <p>
-              Relative pair: {majorCenterKey} major / {minorCenterKey} minor
-            </p>
-            <p>
-              Family: {scaleFamilyLabel}
-            </p>
-          </div>
+          {!selectionLabel && (
+            <div className="space-y-1 text-[11px] text-slate-400">
+              <p className="font-semibold text-slate-200">{tonalKey} {tonalCenterMode} · {scaleFamilyLabel}</p>
+              <p>{majorCenterKey} major / {minorCenterKey} minor</p>
+            </div>
+          )}
 
-          <div className="mt-3 space-y-2">
+          <div className={resolvedPanelHeightPx ? 'space-y-2' : 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] items-start gap-2'}>
+            {progressionEntries.length === 0 && (
+              <p className="text-xs text-slate-400">No loops fit these notes. Try adding a target or choosing a mode.</p>
+            )}
             {progressionEntries.map(({ progression, progressionKey }) => {
               const isSelected = selectedProgressionKey === progressionKey;
               const syncConfig = syncConfigsByKey[progressionKey];
@@ -1924,33 +1862,38 @@ export default function PracticeProgressionsPanel({
                       ? 'bg-slate-900 ring-sky-400/60'
                       : 'bg-slate-900 ring-slate-700'
                   }`}
-                  onClick={() => {
-                    setSelectedProgressionKey(progressionKey);
-                    setOptionsWheelForKey(progressionKey);
-                  }}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-100">{progression.title}</p>
-                      <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{progression.romanNumerals}</p>
-                      <p className="mt-0.5 truncate font-mono text-[10px] text-sky-300/85">{progression.chordNames}</p>
-                    </div>
-                    <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-expanded={isSelected}
+                    className="flex w-full cursor-pointer items-start justify-between gap-2 text-left"
+                    onClick={() => {
+                      setTransport(null);
+                      setBackingTransport(null);
+                      setSelectedProgressionKey(isSelected ? null : progressionKey);
+                      setOptionsWheelForKey(isSelected ? null : progressionKey);
+                    }}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold text-slate-100">{progression.title}</span>
+                      <span className="mt-0.5 block font-mono text-[10px] text-slate-400">{progression.romanNumerals}</span>
+                      <span className="mt-0.5 block font-mono text-[10px] text-sky-300/85">{progression.chordNames}</span>
+                    </span>
+                    <span className="flex items-center gap-1">
                       {hasSync && (
                         <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
                           Synced
                         </span>
                       )}
-                      <span className="text-[11px] font-semibold text-slate-400">
+                      <span aria-hidden="true" className="text-[11px] font-semibold text-slate-400">
                         {isSelected ? '▾' : '▸'}
                       </span>
-                    </div>
-                  </div>
+                    </span>
+                  </button>
 
                   {isSelected && (
                     <div className="mt-2 rounded-md bg-slate-800 p-2 ring-1 ring-slate-700">
-                      <p className="font-mono text-[11px] text-sky-300">{progression.chordNames}</p>
-                      <p className="mt-1 text-[11px] text-slate-400">{progression.whyItFits}</p>
+                      <p className="text-[11px] text-slate-400">{progression.whyItFits}</p>
                       <div className="flex items-center justify-between">
                         <button
                           type="button"

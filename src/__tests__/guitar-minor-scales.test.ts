@@ -1,4 +1,4 @@
-import { generateBoxShapePatterns, getDisplayOrderedBoxPatterns, getPitchClass } from '@/lib/guitar/box-shapes';
+import { applyMinorBoxTargets, generateBoxShapePatterns, getDisplayOrderedBoxPatterns, getPitchClass } from '@/lib/guitar/box-shapes';
 import { buildPentatonicShapeOverlays } from '@/lib/guitar/pentatonic-shape-overlays';
 import { deformSkeletonPosition, getMinorScaleDefinition, spellMinorScaleNotes } from '@/lib/guitar/minor-scales';
 import { getChordCheatSheetData, getPracticeProgressions } from '@/lib/guitar/progression-recommendations';
@@ -124,4 +124,22 @@ it('applies a degree transformation across virtual strings without mutating the 
 it('spells minor scales by degree, including raised sevenths and double flats', () => {
   expect(spellMinorScaleNotes('F#', getMinorScaleDefinition('harmonic-minor').intervals)).toEqual(['F#', 'G#', 'A', 'B', 'C#', 'D', 'E#']);
   expect(spellMinorScaleNotes('Db', getMinorScaleDefinition('natural-minor').intervals)).toEqual(['Db', 'Eb', 'Fb', 'Gb', 'Ab', 'Bbb', 'Cb']);
+});
+
+it.each(keys)('uses identical %s fingerings for hand-built and named middle-pinch scales', key => {
+  const harmonic = getDisplayOrderedBoxPatterns(generateBoxShapePatterns(key, 'harmonic-minor'), 'harmonic-minor');
+  const melodic = getDisplayOrderedBoxPatterns(generateBoxShapePatterns(key, 'melodic-minor'), 'melodic-minor');
+  const root = getPitchClass(key);
+  const pitches = (intervals: number[]) => intervals.map(interval => (interval + root) % 12);
+  harmonic.forEach((box, index) => {
+    expect(box.skeleton).toEqual(melodic[index].skeleton);
+    expect(applyMinorBoxTargets(box, false, pitches([2, 8])).pattern).toEqual(box.pattern);
+    expect(applyMinorBoxTargets(box, false, pitches([2, 9])).pattern).toEqual(melodic[index].pattern);
+    for (const target of [1, 2, 4, 6, 8, 9, 10]) {
+      const { pattern } = applyMinorBoxTargets(box, false, pitches([target]));
+      expect(intervalsIn(pattern, root)).toEqual([0, 3, 5, 7, 11, target].sort((a, b) => a - b));
+      expect(pattern[0]).toEqual(pattern[5]);
+      expect(pattern.flat().every(fret => fret >= 0 && fret <= 24)).toBe(true);
+    }
+  });
 });

@@ -3,7 +3,8 @@
 import React, { useMemo } from 'react';
 import type { ChordCheatSheetData } from '../lib/progression-recommendations';
 import { getPitchClass } from '../lib/box-shapes';
-import { getNoteColor } from '../lib/note-colors';
+import { getPitchClassColor } from '../lib/note-colors';
+import { getChordPitchClassesFromSymbol, normalizeChordSymbol } from '../lib/looper-sync';
 
 interface ChordCheatSheetPanelProps {
   data: ChordCheatSheetData;
@@ -16,6 +17,7 @@ interface ChordCheatSheetPanelProps {
 
 interface NoteBadgeProps {
   note: string;
+  pitchClass: number;
   isRoot: boolean;
   hasAura: boolean;
   opacity?: number;
@@ -24,12 +26,13 @@ interface NoteBadgeProps {
 
 function NoteBadge({
   note,
+  pitchClass,
   isRoot,
   hasAura,
   opacity = 1,
   chordSymbol,
 }: NoteBadgeProps) {
-  const color = getNoteColor(note);
+  const color = getPitchClassColor(pitchClass);
   const badgeSize = 24;
   const auraOuterSize = 32;
   const auraInnerSize = 29;
@@ -99,43 +102,20 @@ function NoteBadge({
   );
 }
 
-function normalizeChordSymbolForMatch(symbol: string | undefined): string {
-  if (!symbol) {
-    return '';
-  }
-  return symbol
-    .trim()
-    .replace(/♭/g, 'b')
-    .replace(/♯/g, '#');
-}
-
-function getChordRootPitchClassFromSymbol(symbol: string | undefined): number | null {
-  const normalized = normalizeChordSymbolForMatch(symbol);
-  if (!normalized) {
-    return null;
-  }
-  const match = normalized.match(/^([A-G](?:#|b)?)/);
-  if (!match) {
-    return null;
-  }
-  return getPitchClass(match[1]);
-}
-
 export default function ChordCheatSheetPanel({
   data,
   rootPitchClasses,
   auraPitchClasses,
-  activeChordPitchClasses,
   activeChordSymbol,
   onClose,
 }: ChordCheatSheetPanelProps) {
   const rootSet = useMemo(() => new Set(rootPitchClasses), [rootPitchClasses]);
   const auraSet = useMemo(() => new Set(auraPitchClasses), [auraPitchClasses]);
-  const normalizedActiveChordSymbol = normalizeChordSymbolForMatch(activeChordSymbol);
-  const activeChordRootPitchClass = getChordRootPitchClassFromSymbol(activeChordSymbol);
+  const normalizedActiveChordSymbol = normalizeChordSymbol(activeChordSymbol);
+  const [activeChordRootPitchClass] = getChordPitchClassesFromSymbol(activeChordSymbol);
   const hasActiveChord = normalizedActiveChordSymbol.length > 0
     && data.entries.some(
-      (entry) => normalizeChordSymbolForMatch(entry.chordSymbol) === normalizedActiveChordSymbol
+      (entry) => normalizeChordSymbol(entry.chordSymbol) === normalizedActiveChordSymbol
     );
 
   return (
@@ -144,14 +124,14 @@ export default function ChordCheatSheetPanel({
     >
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
-          Chord Cheat Sheet
+          Chord Notes
         </h2>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             className="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
-            aria-label="Close chord cheat sheet"
+            aria-label="Close chord notes"
           >
             X
           </button>
@@ -162,7 +142,7 @@ export default function ChordCheatSheetPanel({
         <div className="space-y-2">
           {data.entries.map((entry) => {
             const isActive = hasActiveChord
-              && normalizeChordSymbolForMatch(entry.chordSymbol) === normalizedActiveChordSymbol;
+              && normalizeChordSymbol(entry.chordSymbol) === normalizedActiveChordSymbol;
             const isInactive = hasActiveChord && !isActive;
             return (
               <div
@@ -185,11 +165,12 @@ export default function ChordCheatSheetPanel({
                 </p>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {entry.notes.map((note, noteIndex) => {
-                    const pitchClass = getPitchClass(note);
+                    const pitchClass = getPitchClass(normalizeChordSymbol(note));
                     return (
                       <NoteBadge
                         key={`${entry.chordSymbol}-${note}-${noteIndex}`}
                         note={note}
+                        pitchClass={pitchClass}
                         isRoot={
                           hasActiveChord
                             ? (isActive && activeChordRootPitchClass === pitchClass)

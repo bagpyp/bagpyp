@@ -4,6 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import BoxShapes from '@/components/BoxShapes';
 import GuitarWorkbench from '@/components/GuitarWorkbench';
 import type { BoxScaleFamily } from '@/lib/guitar/box-shapes';
+import { getPitchClass } from '@/lib/guitar/box-shapes';
+import { getChordPitchClassesFromSymbol, parseChordSequence } from '@/lib/guitar/looper-sync';
 import { getMinorMode, MINOR_MODE_NAMES } from '@/lib/guitar/minor-modes';
 import type { FretboardMarker, FretboardShapeOverlay } from '@/components/ScalePatternFretboard';
 
@@ -27,14 +29,21 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
 jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/PracticeProgressionsPanel', () => ({
   __esModule: true,
-  default: ({ tonalKey, progressions }: { tonalKey: string; progressions: { chordNames: string }[] }) =>
-    <div data-testid="progressions" data-tonic={tonalKey}>{progressions[0]?.chordNames}</div>,
+  default: ({ tonalKey, progressions, selectionLabel }: {
+    tonalKey: string; progressions: { chordNames: string }[]; selectionLabel: string;
+  }) => <div data-testid="progressions" data-tonic={tonalKey} data-selection={selectionLabel}
+    data-loops={JSON.stringify(progressions.map(loop => loop.chordNames))}>{progressions[0]?.chordNames}</div>,
 }));
 
 function Workbench({ initialFamily = 'pentatonic', initialKey = 'C' }: { initialFamily?: BoxScaleFamily; initialKey?: string }) {
   const [key, setKey] = useState(initialKey);
   const [family, setFamily] = useState(initialFamily);
   return <BoxShapes selectedMajorKey={key} onSelectedMajorKeyChange={setKey} scaleFamily={family} onScaleFamilyChange={setFamily} />;
+}
+
+function selectPinchParent(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Middle pinch' }));
+  fireEvent.click(screen.getByRole('button', { name }));
 }
 
 function expectScale(intervals: number[], root = 9) {
@@ -234,9 +243,11 @@ it('keeps the open C-position Locrian targets above the nut', () => {
     const firstBox = screen.getAllByTestId('box')[0];
     const pattern: number[][] = JSON.parse(firstBox.dataset.pattern!);
     const markers: FretboardMarker[] = JSON.parse(firstBox.dataset.markers!);
-    expect(pattern[3]).toEqual([0, 3]); // Borrow the unreachable G-string F# onto D instead.
-    expect(pattern[2]).toContain(4);
-    expect(markers.flatMap(marker => marker.positions)).toContainEqual([2, 4]);
+    expectScale([0, 1, 3, 5, 6, 8, 10], 0);
+    expect(pattern[3]).not.toContain(0); // Open G would be a natural fifth.
+    const tuning = [4, 9, 2, 7, 11, 4];
+    const targets = markers.flatMap(marker => marker.positions.map(([s, f]) => (tuning[s] + f) % 12));
+    expect(new Set(targets)).toEqual(new Set([0, 6]));
     screen.getAllByTestId('box').forEach(box => {
       const frets: number[][] = JSON.parse(box.dataset.pattern!);
       expect(frets.flat().every(fret => fret >= 0 && fret <= 24)).toBe(true);
@@ -248,7 +259,7 @@ it('keeps the open C-position Locrian targets above the nut', () => {
 
 it('collapses the whole box controls panel and restores the current selection', () => {
   render(<Workbench />);
-  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  selectPinchParent('Melodic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Dorian ♭2' }));
   fireEvent.click(screen.getByRole('button', { name: 'Hide box controls' }));
   expect(screen.queryByRole('button', { name: 'Dorian ♭2' })).toBeNull();
@@ -262,7 +273,7 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   render(<Workbench />);
   // Hidden pentatonic target and mode choices must not leak into the new scales.
   fireEvent.click(screen.getByRole('button', { name: 'Dorian' }));
-  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  selectPinchParent('Harmonic Minor');
   expect(screen.getByRole('button', { name: /^Harmonic Minor$/ })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
@@ -275,10 +286,10 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
 
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expectScale([0, 3, 5, 7, 11]);
-  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  selectPinchParent('Melodic Minor');
   expect(screen.getByRole('button', { name: /^Melodic Minor$/ })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 2, 3, 5, 7, 9, 11]);
-  fireEvent.click(screen.getByRole('button', { name: 'Diatonic' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ordinary pentatonic' }));
   fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
   expectScale([0, 2, 3, 5, 7, 8, 10]);
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
@@ -290,7 +301,7 @@ it.each([
   { family: 'Harmonic Minor', aString: [0, 2, 3] },
 ])('completes open E $family position 1 at the fourth fret', ({ family, aString }) => {
   render(<Workbench initialKey="G" />);
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${family} Raised`) }));
+  selectPinchParent(family);
   const firstBox = () => screen.getAllByTestId('box')[0].dataset;
   const { pattern, markers, overlays } = firstBox();
   const frets: number[][] = JSON.parse(pattern!);
@@ -308,10 +319,10 @@ it.each([
 
 it('keeps the open A harmonic minor box playable without sixth connectors', () => {
   render(<Workbench />);
-  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  selectPinchParent('Harmonic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
-  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  selectPinchParent('Harmonic Minor');
 
   const boxes = screen.getAllByTestId('box');
   const openBox = boxes.find((box) => {
@@ -328,10 +339,10 @@ it('keeps the open A harmonic minor box playable without sixth connectors', () =
 
 it('places the A melodic sixth before the blue stack seventh without adding connector lines', () => {
   render(<Workbench />);
-  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  selectPinchParent('Melodic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
-  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  selectPinchParent('Melodic Minor');
 
   const boxes = screen.getAllByTestId('box');
   const picturedBox = boxes.find((box) => {
@@ -349,9 +360,7 @@ it('places the A melodic sixth before the blue stack seventh without adding conn
 it.each(['harmonic-minor', 'melodic-minor'] as const)(
   'shows all seven notes in every %s heptatonic mode', (family) => {
     render(<Workbench initialKey="C" />);
-    fireEvent.click(screen.getByRole('button', {
-      name: new RegExp(`${family === 'harmonic-minor' ? 'Harmonic' : 'Melodic'} Minor Raised`),
-    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Middle pinch' }));
 
     MINOR_MODE_NAMES[family].forEach((name, index) => {
       fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}$`) }));
@@ -364,14 +373,15 @@ it.each(['harmonic-minor', 'melodic-minor'] as const)(
 
 it('enters harmonic minor from a major center and returns to the skeleton with Off', () => {
   render(<Workbench initialKey="C" />);
-  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  selectPinchParent('Harmonic Minor');
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
-  expect(screen.getAllByText('Raised-seventh skeleton')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Middle pinch', pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Melodic Minor', pressed: false })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 3, 5, 7, 11]);
-  expect(screen.queryByText('Single-Note Targets')).not.toBeInTheDocument();
+  expect(screen.getByText('Single-Note Targets')).toBeInTheDocument();
   expect(screen.getAllByTestId('box').every((box) => {
     const markers: FretboardMarker[] = JSON.parse(box.dataset.markers!);
     return markers.some((marker) => marker.stroke === '#fbbf24' && marker.positions.length > 0);
@@ -387,7 +397,7 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
   expectScale([0, 3, 5, 7, 11]);
   expect(baseGeometry()).toEqual(originalOverlays);
   fireEvent.click(screen.getByRole('button', { name: 'Pentatonic (5)' }));
-  fireEvent.click(screen.getByRole('button', { name: /Melodic Minor Raised/ }));
+  selectPinchParent('Melodic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Lydian Dominant' }));
   expect(screen.getByRole('heading', { name: 'D Lydian Dominant - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 4, 6, 7, 9, 10], 2);
@@ -400,7 +410,7 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
 
 it('shows Phrygian Dominant over the same harmonic-minor skeleton', () => {
   render(<Workbench initialKey="C" />);
-  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  selectPinchParent('Harmonic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const positions = screen.getAllByTestId('box').map((box) => box.dataset.pattern);
   const overlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
@@ -443,7 +453,7 @@ it('restores the key, parent, and full mode from a shareable URL', () => {
   window.history.replaceState(null, '', '/projects/guitar/boxes/pentatonic');
   const first = render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic"
     syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
-  fireEvent.click(screen.getByRole('button', { name: /Harmonic Minor Raised/ }));
+  selectPinchParent('Harmonic Minor');
   expect(window.location.search).toContain('parent=harmonic-minor');
   expect(window.location.search).toContain('mode=harmonic-minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
@@ -471,7 +481,7 @@ it.each([
   render(<Workbench initialKey="G" />);
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByRole('switch', { name: 'Root follows mode' }));
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${button} Raised`) }));
+  selectPinchParent(button);
   fireEvent.click(screen.getByRole('button', { name: 'Progressions' }));
   const bounds = () => screen.getAllByTestId('box').map(box => {
     const frets = (JSON.parse(box.dataset.pattern!) as number[][]).flat();
@@ -499,7 +509,7 @@ it.each([
 it('keeps the chosen key on the active side of the pair for both circle clicks and keyboard shortcuts', () => {
   render(<Workbench initialKey="G" />);
   const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-  click(/Harmonic Minor Raised/);
+  selectPinchParent('Harmonic Minor');
   click('Settings');
   fireEvent.click(screen.getByRole('switch', { name: 'Root follows mode' }));
   click('Phrygian Dominant');
@@ -510,7 +520,7 @@ it('keeps the chosen key on the active side of the pair for both circle clicks a
   click('Lydian ♯2');
   fireEvent.keyDown(document, { key: 'g' });
   expectScale([0, 3, 4, 6, 7, 9, 11], 7);
-  click(/Melodic Minor Raised/);
+  selectPinchParent('Melodic Minor');
   expectScale([0, 2, 3, 5, 7, 9, 11], 4);
 });
 
@@ -548,4 +558,125 @@ it('shows all seven notes when an older mode URL requests the skeleton', () => {
   expectScale([0, 1, 4, 5, 7, 8, 10], 4);
   expect(window.location.search).not.toContain('tones=skeleton');
   window.history.replaceState(null, '', '/');
+});
+
+function verifyLoopsAgainstBoards() {
+  const { tonic, loops } = screen.getByTestId('progressions').dataset;
+  const recommendations: string[] = JSON.parse(loops!);
+  expect(recommendations.length).toBeGreaterThan(0);
+  const chords = recommendations.map(loop => parseChordSequence(loop).map(getChordPitchClassesFromSymbol));
+  const backingNotes = new Set(chords.flat(2));
+  const tuning = [4, 9, 2, 7, 11, 4];
+  for (const board of screen.getAllByTestId('box')) {
+    const pattern: number[][] = JSON.parse(board.dataset.pattern!);
+    const pitches = new Set(pattern.flatMap((string, index) => string.map(fret => (tuning[index] + fret) % 12)));
+    expect(Number(board.dataset.root)).toBe(getPitchClass(tonic!));
+    expect(chords.every(loop => loop[0][0] === Number(board.dataset.root))).toBe(true);
+    expect([...backingNotes].filter(pc => !pitches.has(pc))).toEqual([]);
+  }
+  return recommendations;
+}
+
+it.each([true, false])('matches every mode and its targets to the playing notes with root following %s', follows => {
+  render(<Workbench initialKey="A" />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  if (!follows) {
+    click('Settings');
+    fireEvent.click(screen.getByRole('switch', { name: 'Root follows mode' }));
+  }
+  click('Progressions');
+  for (const mode of ['Off', 'Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian']) {
+    click(mode);
+    verifyLoopsAgainstBoards();
+  }
+  click('Middle pinch');
+  expectScale([0, 3, 5, 7, 11], 6);
+  expect(verifyLoopsAgainstBoards()[0]).toBe('F#m F#mMaj7 F#m F#mMaj7');
+  const originalBoards = screen.getAllByTestId('box');
+  const overlays = originalBoards.map(box => box.dataset.overlays);
+  for (const family of ['harmonic-minor', 'melodic-minor'] as const) {
+    for (const [index, name] of MINOR_MODE_NAMES[family].entries()) {
+      click(name);
+      const mode = getMinorMode(family, 'F#', index, { rootFollowsMode: follows });
+      expectScale(mode.intervals, mode.rootPitchClass);
+      const targets = screen.getAllByRole('button', { name: /^Add .* targets/ });
+      expect(targets).toHaveLength(7);
+      const lit = targets.filter(target => target.getAttribute('aria-pressed') === 'true');
+      expect(lit).toHaveLength(2);
+      lit.forEach(button => expect(button).toBeDisabled());
+      const markers: FretboardMarker[] = JSON.parse(screen.getAllByTestId('box')[0].dataset.markers!);
+      const tuning = [4, 9, 2, 7, 11, 4];
+      const highlighted = markers.filter(marker => marker.variant === 'vibe').map(marker => {
+        const [string, fret] = marker.positions[0];
+        return mode.degreeLabels[mode.pitchClasses.indexOf((tuning[string] + fret) % 12)];
+      });
+      expect(lit.map(button => button.textContent!.split(' ')[1])).toEqual(highlighted);
+      if (follows) {
+        expect(screen.getAllByTestId('box').map(box => box.dataset.overlays)).toEqual(overlays);
+        expect(screen.getAllByTestId('box')[0]).toBe(originalBoards[0]);
+      }
+      verifyLoopsAgainstBoards();
+    }
+  }
+});
+
+it('switches sixths in one column and keeps number keys inside the chosen row', () => {
+  render(<Workbench initialKey="A" />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Middle pinch');
+  click('Progressions');
+  click('Phrygian Dominant');
+  expect(verifyLoopsAgainstBoards()[0]).toBe('C#7 D C#7 D');
+  click('Melodic at the same degree');
+  expect(screen.getByRole('button', { name: 'Mixolydian ♭6', pressed: true })).toBeInTheDocument();
+  expect(verifyLoopsAgainstBoards()[0]).toBe('C#7 F#mMaj7 C#7 F#mMaj7');
+  fireEvent.keyDown(document, { key: '6' });
+  expect(screen.getByTestId('progressions').dataset.selection).toBe('D# Locrian ♮2');
+  click('Harmonic at the same degree');
+  expect(screen.getByTestId('progressions').dataset.selection).toBe('D Lydian ♯2');
+  expect(screen.getByRole('button', { name: /Add 1 targets Tonic/, pressed: true })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /Add ♯4 targets/, pressed: true })).toBeDisabled();
+  fireEvent.keyDown(document, { key: '0' });
+  expectScale([0, 3, 5, 7, 11], 6);
+});
+
+it('restores manual pinch targets, matches both named fingerings, and clears extras with Off', () => {
+  const url = '/projects/guitar/boxes/pentatonic?key=F%23&center=minor&panels=progressions';
+  window.history.replaceState(null, '', url);
+  const view = () => render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+  const patterns = () => screen.getAllByTestId('box').map(box => box.dataset.pattern);
+  try {
+    const first = view();
+    click('Middle pinch');
+    click(/Add 2\/9 targets/);
+    expectScale([0, 2, 3, 5, 7, 11], 6);
+    verifyLoopsAgainstBoards();
+    click(/Add ♭6 targets/);
+    const harmonic = patterns();
+    const harmonicLoops = verifyLoopsAgainstBoards();
+    expect(new URLSearchParams(window.location.search).get('pinch-targets')).toBe('2,8');
+    first.unmount();
+    view();
+    expect(patterns()).toEqual(harmonic);
+    click(/Add ♭6 targets/);
+    click(/Add 6 targets/);
+    const melodic = patterns();
+    const melodicLoops = verifyLoopsAgainstBoards();
+    expectScale([0, 2, 3, 5, 7, 9, 11], 6);
+    click('Harmonic Minor');
+    expect(patterns()).toEqual(harmonic);
+    expect(verifyLoopsAgainstBoards()).toEqual(harmonicLoops);
+    click('Melodic Minor');
+    expect(patterns()).toEqual(melodic);
+    expect(verifyLoopsAgainstBoards()).toEqual(melodicLoops);
+    click(/Add ♭7 targets/);
+    expectScale([0, 2, 3, 5, 7, 9, 10, 11], 6);
+    expect(verifyLoopsAgainstBoards()).not.toEqual(melodicLoops);
+    click('Off');
+    expectScale([0, 3, 5, 7, 11], 6);
+    expect(window.location.search).not.toContain('pinch-targets');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
 });

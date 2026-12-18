@@ -15,6 +15,7 @@ export interface BoxViewUrlState {
   practiceOrdering?: boolean;
   twoColumns?: boolean;
   targets: SingleTargetToneId[];
+  pinchTargets?: number[];
   shapes: boolean;
   labels: boolean;
   positionLabels: boolean;
@@ -59,6 +60,10 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   view.targets = (query.get('targets')?.split(',') ?? []).filter(
     (id): id is SingleTargetToneId => (SINGLE_TARGET_TONE_IDS as readonly string[]).includes(id)
   );
+  if (view.parent && view.parent !== 'diatonic' && query.has('pinch-targets')) {
+    view.pinchTargets = [...new Set(query.get('pinch-targets')!.split(',')
+      .filter(value => /^(?:[1-9]|1[01])$/.test(value)).map(Number))];
+  }
   view.shapes = query.get('shapes') !== '0';
   view.labels = query.get('labels') !== '0';
   view.positionLabels = query.get('position-labels') !== '0';
@@ -80,7 +85,10 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   if (state.arpeggioColors) query.set('arpeggio-colors', '1');
   if (state.practiceOrdering) query.set('practice-ordering', '1');
   if (state.twoColumns) query.set('practice-columns', '2');
-  if (state.targets.length) query.set('targets', state.targets.join(','));
+  if (state.parent === 'diatonic' && state.targets.length) query.set('targets', state.targets.join(','));
+  if (state.parent !== 'diatonic' && state.pinchTargets?.length) {
+    query.set('pinch-targets', state.pinchTargets.join(','));
+  }
   if (!state.shapes) query.set('shapes', '0');
   if (!state.labels) query.set('labels', '0');
   if (!state.positionLabels) query.set('position-labels', '0');

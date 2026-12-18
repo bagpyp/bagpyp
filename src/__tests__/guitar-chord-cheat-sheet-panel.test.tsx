@@ -69,4 +69,18 @@ describe('ChordCheatSheetPanel', () => {
     expect(cThird.getAttribute('data-root')).toBe('false');
     expect(emRoot.getAttribute('data-root')).toBe('false');
   });
+
+  it('keeps the root halo on a double accidental during playback', () => {
+    const notes = ['E♭♭', 'G♭', 'B♭♭'];
+    const { container } = render(
+      <ChordCheatSheetPanel
+        data={{ entries: [{ chordSymbol: 'Ebb', notes }], uniqueNotes: notes }}
+        rootPitchClasses={[0]}
+        auraPitchClasses={[]}
+        activeChordSymbol="E𝄫"
+      />
+    );
+
+    expect(container.querySelector('[data-root="true"]')?.getAttribute('data-chord-note')).toBe('E♭♭');
+  });
 });

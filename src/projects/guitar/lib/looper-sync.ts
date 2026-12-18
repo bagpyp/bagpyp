@@ -1,7 +1,6 @@
 import type { PracticeProgression } from './progression-recommendations';
-import type { ChordType } from './chord-types';
-import { buildChord } from './chord-types';
-import { nameToPc } from './core';
+import { CHORD_FORMULAS } from './chord-types';
+import { getPitchClass } from './box-shapes';
 
 export interface LoopSyncConfig {
   progressionKey: string;
@@ -27,54 +26,39 @@ export interface AutoLoopSyncDetectionResult {
   onsetCount: number;
 }
 
-function chordTypeFromSuffix(suffix: string): ChordType | null {
-  const normalized = suffix.trim();
-  const map: Record<string, ChordType> = {
-    '': 'major',
-    m: 'minor',
-    dim: 'dim',
-    aug: 'aug',
-    maj7: 'maj7',
-    m7: 'min7',
-    '7': '7',
-    dim7: 'dim7',
-    mMaj7: 'mMaj7',
-    '7b5': '7b5',
-    '7#5': '7#5',
-    m7b5: 'm7b5',
-    '6': '6',
-    m6: 'm6',
-    '9': '9',
-    '11': '11',
-    '13': '13',
-  };
+// Include the sparse voicings used when the selected notes omit a third.
+const intervalsBySuffix = new Map<string, number[]>([
+  ...Object.values(CHORD_FORMULAS).map(({ symbol, intervals }) => [symbol, intervals] as const),
+  ['5', [0, 7]],
+  ['sus2', [0, 2, 7]],
+  ['sus4', [0, 5, 7]],
+  ['7sus4', [0, 5, 7, 10]],
+  ['maj7#5', [0, 4, 8, 11]],
+]);
 
-  return map[normalized] ?? null;
+export function normalizeChordSymbol(symbol: string | undefined): string {
+  return (symbol ?? '').trim()
+    .replace(/♭/g, 'b')
+    .replace(/♯/g, '#')
+    .replace(/𝄫/gu, 'bb')
+    .replace(/𝄪/gu, '##');
 }
 
+/** Chord tones in formula order, with the root first for backing tracks and root halos. */
 export function getChordPitchClassesFromSymbol(chordSymbol: string | null | undefined): number[] {
   if (typeof chordSymbol !== 'string') {
     return [];
   }
 
-  const baseSymbol = chordSymbol.split('/')[0]?.trim();
-  if (!baseSymbol) {
-    return [];
-  }
-
-  const match = baseSymbol.match(/^([A-G](?:#|b)?)(.*)$/);
+  const baseSymbol = normalizeChordSymbol(chordSymbol).split('/')[0];
+  const match = baseSymbol.match(/^([A-G](?:#{1,2}|b{1,2})?)(.*)$/);
   if (!match) {
     return [];
   }
 
-  const root = match[1];
-  const suffix = match[2];
-  const chordType = chordTypeFromSuffix(suffix);
-  if (!chordType) {
-    return [nameToPc(root)];
-  }
-
-  return buildChord(root as Parameters<typeof buildChord>[0], chordType);
+  const root = getPitchClass(match[1]);
+  const intervals = intervalsBySuffix.get(match[2].trim()) ?? [0];
+  return intervals.map((interval) => (root + interval) % 12);
 }
 
 function median(values: number[]): number {

@@ -1,9 +1,10 @@
 import type { BoxScaleFamily } from './box-shapes';
-import type { HexatonicModeId, TonalCenterMode } from './target-tones';
-import { getNoteName, getPitchClass } from './box-shapes';
-import { getChordNotes, type ChordType } from './chord-types';
-import { isMinorScaleFamily, spellMinorScaleNotes, type MinorScaleFamily } from './minor-scales';
-import { nameToPc } from './core';
+import { getRomanNumeralLabelFromSemitones, type HexatonicModeId, type TonalCenterMode } from './target-tones';
+import { getPitchClass } from './box-shapes';
+import { getChordPitchClassesFromSymbol, normalizeChordSymbol, parseChordSequence } from './looper-sync';
+import { MAJOR_MODE_DEFINITIONS } from './major-scale-runs';
+import { getMinorScaleDefinition, isMinorScaleFamily, type MinorScaleFamily } from './minor-scales';
+import { SHAPE_LOOPS } from './progression-recipes';
 import { getMinorMode } from './minor-modes';
 
 export interface ProgressionRecommendationContext {
@@ -13,6 +14,9 @@ export interface ProgressionRecommendationContext {
   minorCenterKey: string;
   hexatonicMode: HexatonicModeId;
   visibleTargetIntervals: number[];
+  /** Exact sounding notes on the boards, in semitones from the displayed tonic. */
+  activeIntervals?: number[];
+  activeTonic?: string;
   scaleIntervals?: number[];
   parentMinorKey?: string;
   minorModeIndex?: number;
@@ -40,7 +44,7 @@ const MINOR_SCALE_PROGRESSIONS: Record<MinorScaleFamily, ProgressionTemplate[]> 
   'melodic-minor': [
     { id: 'melodic-cadence', title: 'Melodic Minor Cadence', romanNumerals: 'i iim7 V7 i', whyItFits: 'The natural sixth makes ii minor while the leading tone preserves V7.' },
     { id: 'melodic-four', title: 'Major IV Color', romanNumerals: 'imMaj7 IV7 V7 imMaj7', whyItFits: 'Contrast the major IV with the minor tonic and its natural seventh.' },
-    { id: 'melodic-sixth', title: 'Minor Sixth Vamp', romanNumerals: 'im6 IV7 im6', whyItFits: 'The tonic minor-sixth chord brings the raised sixth into focus.' },
+    { id: 'melodic-sixth', title: 'Minor Sixth Vamp', romanNumerals: 'im6 ii7 imMaj7 im6', whyItFits: 'Hold the natural sixth into ii7. Rise to the leading tone over the minor-major seventh chord.' },
   ],
 };
 
@@ -176,7 +180,7 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
   minorColor: {
     id: 'minorColor',
     title: 'Minor Color',
-    romanNumerals: 'i bIII bVII i',
+    romanNumerals: 'i bIII bVI i',
     whyItFits: 'Natural minor color tones with clear tonic returns.',
   },
   minorDescent: {
@@ -194,7 +198,7 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
   minorDrone: {
     id: 'minorDrone',
     title: 'Minor Drone',
-    romanNumerals: 'i v i bVII',
+    romanNumerals: 'i v i bVI',
     whyItFits: 'Minimal movement for focused motif development.',
   },
   dorianVamp: {
@@ -242,19 +246,19 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
   phrygianDrop: {
     id: 'phrygianDrop',
     title: 'Phrygian Drop',
-    romanNumerals: 'i bII bVII i',
+    romanNumerals: 'i bII bvii i',
     whyItFits: 'Maintains phrygian tension with a clear release point.',
   },
   phrygianShadow: {
     id: 'phrygianShadow',
     title: 'Phrygian Shadow',
-    romanNumerals: 'i bII bVI bVII',
+    romanNumerals: 'i bII bVI bvii',
     whyItFits: 'Dark modal movement centered on b2/b6 colors.',
   },
   phrygianPulse: {
     id: 'phrygianPulse',
     title: 'Phrygian Pulse',
-    romanNumerals: 'i bVII bII i',
+    romanNumerals: 'i bvii bII i',
     whyItFits: 'Keeps the phrygian b2 as a repeated anchor.',
   },
   phrygianHeat: {
@@ -398,7 +402,7 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
   locrianHalfDimPedal: {
     id: 'locrianHalfDimPedal',
     title: 'Locrian Half-Dim Pedal',
-    romanNumerals: 'im7b5 bII bVIIm7 im7b5',
+    romanNumerals: 'im7b5 bII bviim7 im7b5',
     whyItFits: 'Keeps the half-diminished tonic central while cycling b2 and b7 color.',
   },
   locrianTritoneFrame: {
@@ -410,7 +414,7 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
   locrianAxis: {
     id: 'locrianAxis',
     title: 'Locrian Axis',
-    romanNumerals: 'im7b5 bII bV bVIIm7',
+    romanNumerals: 'im7b5 bII bV bviim7',
     whyItFits: 'Alternates locrian axis tones for dark, stable loop phrasing.',
   },
   locrianShadowTurn: {
@@ -428,7 +432,7 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
   locrianCycle: {
     id: 'locrianCycle',
     title: 'Locrian Cycle',
-    romanNumerals: 'im7b5 bVIIm7 bII bV',
+    romanNumerals: 'im7b5 bviim7 bII bV',
     whyItFits: 'A cyclical locrian route that keeps b2 and b5 audible.',
   },
 };
@@ -569,36 +573,24 @@ function usesFlatSpellingForKey(key: string): boolean {
 function formatChordSuffix(coreRoman: string, rawSuffix: string): string {
   const isUpper = coreRoman === coreRoman.toUpperCase();
 
-  if (rawSuffix === 'maj7') {
-    return 'maj7';
-  }
-  if (rawSuffix === 'm7') {
-    return 'm7';
-  }
   if (rawSuffix === '7') {
     return isUpper ? '7' : 'm7';
   }
-  if (
-    rawSuffix === 'm7b5' ||
-    rawSuffix === 'dim' ||
-    rawSuffix === 'dim7' ||
-    rawSuffix === 'mMaj7' ||
-    rawSuffix === '7b5' ||
-    rawSuffix === '7#5' ||
-    rawSuffix === '6' ||
-    rawSuffix === 'm6' ||
-    rawSuffix === '9' ||
-    rawSuffix === '11' ||
-    rawSuffix === '13'
-  ) {
-    return rawSuffix;
-  }
-  return isUpper ? '' : 'm';
+  return rawSuffix || (isUpper ? '' : 'm');
+}
+
+/** Keep the right letter (e.g. E# in F# minor), within the player's two-accidental limit. */
+function spellDegree(tonic: string, degree: number, interval: number): string {
+  const letter = 'CDEFGAB'[('CDEFGAB'.indexOf(tonic[0]) + degree - 1) % 7];
+  const pitch = (getPitchClass(tonic) + interval + 12) % 12;
+  const shift = (pitch - getPitchClass(letter) + 18) % 12 - 6;
+  if (Math.abs(shift) > 2) return (usesFlatSpellingForKey(tonic) ? FLAT_NOTE_NAMES : SHARP_NOTE_NAMES)[pitch];
+  return letter + (shift > 0 ? '#'.repeat(shift) : 'b'.repeat(-shift));
 }
 
 function renderRomanTokenAsChord(token: string, tonicKey: string): string {
   const match = token.match(
-    /^([b#]?)([ivIV]+)(maj7|mMaj7|m7b5|m7|dim7|dim|7b5|7#5|13|11|9|m6|6|7)?$/
+    /^([b#]{0,2})([ivIV]+)(maj7#5|maj7|mMaj7|m7b5|m7|dim7|dim|aug|7b5|7#5|7sus4|sus2|sus4|13|11|9|m6|6|7|5)?$/
   );
   if (!match) {
     return token;
@@ -612,12 +604,9 @@ function renderRomanTokenAsChord(token: string, tonicKey: string): string {
     return token;
   }
 
-  const tonicPc = getPitchClass(tonicKey);
   const degreeOffset = MAJOR_SCALE_DEGREE_OFFSETS[degree - 1];
-  const accidentalOffset = accidental === 'b' ? -1 : accidental === '#' ? 1 : 0;
-  const pitchClass = (tonicPc + degreeOffset + accidentalOffset + 12) % 12;
-  const useFlats = accidental === 'b' || usesFlatSpellingForKey(tonicKey);
-  const rootName = (useFlats ? FLAT_NOTE_NAMES : SHARP_NOTE_NAMES)[pitchClass];
+  const accidentalOffset = accidental.startsWith('b') ? -accidental.length : accidental.length;
+  const rootName = spellDegree(tonicKey, degree, degreeOffset + accidentalOffset);
   const suffix = formatChordSuffix(coreRoman, rawSuffix);
 
   return `${rootName}${suffix}`;
@@ -887,127 +876,177 @@ function dedupeTemplateIds(ids: string[]): string[] {
   return output;
 }
 
-function chordTypeFromSuffix(suffix: string): ChordType | null {
-  const normalized = suffix.trim();
-  const map: Record<string, ChordType> = {
-    '': 'major',
-    m: 'minor',
-    dim: 'dim',
-    aug: 'aug',
-    maj7: 'maj7',
-    m7: 'min7',
-    '7': '7',
-    dim7: 'dim7',
-    mMaj7: 'mMaj7',
-    '7b5': '7b5',
-    '7#5': '7#5',
-    m7b5: 'm7b5',
-    '6': '6',
-    m6: 'm6',
-    '9': '9',
-    '11': '11',
-    '13': '13',
-  };
-
-  return map[normalized] ?? null;
-}
+const NON_TERTIAN_DEGREES: Record<string, number[]> = {
+  '5': [1, 5],
+  sus2: [1, 2, 5],
+  sus4: [1, 4, 5],
+  '7sus4': [1, 4, 5, 7],
+  '6': [1, 3, 5, 6],
+  m6: [1, 3, 5, 6],
+  '11': [1, 5, 7, 9, 11],
+  '13': [1, 3, 5, 7, 9, 13],
+};
 
 function chordNotesFromSymbol(chordSymbol: string): string[] {
-  const baseSymbol = chordSymbol.split('/')[0];
-  const match = baseSymbol.match(/^([A-G](?:#|b)?)(.*)$/);
-  if (!match) {
-    return [];
-  }
-
-  const root = match[1];
-  const suffix = match[2];
-  const chordType = chordTypeFromSuffix(suffix);
-  if (!chordType) {
-    return [root];
-  }
-
-  return getChordNotes(root, chordType);
+  const match = normalizeChordSymbol(chordSymbol).split('/')[0].match(/^([A-G](?:#{1,2}|b{1,2})?)(.*)$/);
+  if (!match) return [];
+  const [, root, suffix] = match;
+  const degrees = NON_TERTIAN_DEGREES[suffix];
+  return getChordPitchClassesFromSymbol(chordSymbol).map((pitch, index) =>
+    spellDegree(root, degrees?.[index] ?? 1 + index * 2, pitch - getPitchClass(root))
+  );
 }
 
 export function getChordCheatSheetData(progressions: PracticeProgression[]): ChordCheatSheetData {
   const seenChords = new Set<string>();
-  const seenNotes = new Set<string>();
+  const namesByPitch = new Map<number, string>();
   const entries: ChordCheatSheetEntry[] = [];
-  const uniqueNotes: string[] = [];
 
-  progressions.forEach((progression) => {
-    progression.chordNames
-      .split(/\s+/)
-      .filter((token) => token !== '|' && token.length > 0)
-      .forEach((chordSymbol) => {
-        if (!seenChords.has(chordSymbol)) {
-          seenChords.add(chordSymbol);
-          const notes = chordNotesFromSymbol(chordSymbol);
-          entries.push({ chordSymbol, notes });
-          notes.forEach((note) => {
-            if (!seenNotes.has(note)) {
-              seenNotes.add(note);
-              uniqueNotes.push(note);
-            }
-          });
-          return;
-        }
+  for (const progression of progressions) {
+    for (const chordSymbol of parseChordSequence(progression.chordNames)) {
+      if (seenChords.has(chordSymbol)) continue;
+      seenChords.add(chordSymbol);
+      const notes = chordNotesFromSymbol(chordSymbol);
+      entries.push({ chordSymbol, notes });
+      for (const note of notes) {
+        const pitch = getPitchClass(note);
+        if (!namesByPitch.has(pitch)) namesByPitch.set(pitch, note);
+      }
+    }
+  }
 
-        const existing = entries.find((entry) => entry.chordSymbol === chordSymbol);
-        existing?.notes.forEach((note) => {
-          if (!seenNotes.has(note)) {
-            seenNotes.add(note);
-            uniqueNotes.push(note);
-          }
-        });
+  return { entries, uniqueNotes: [...namesByPitch.values()] };
+}
+
+const signature = (intervals: readonly number[]) => [...new Set(intervals)].sort((a, b) => a - b).join(',');
+const RAISED_INTERVALS = getMinorScaleDefinition('harmonic-minor').skeletonIntervals;
+
+// Identify a scale by its actual intervals. The circle key can be several
+// degrees away from the current tonic, and manual targets can complete a mode.
+const scaleNames = new Map<string, string>([
+  [signature(MAJOR_PENTATONIC_INTERVALS), 'Major Pentatonic'],
+  [signature(MINOR_PENTATONIC_INTERVALS), 'Minor Pentatonic'],
+  [signature(RAISED_INTERVALS), 'Raised Seventh'],
+]);
+for (const mode of MAJOR_MODE_DEFINITIONS) scaleNames.set(signature(mode.intervals), mode.name);
+for (const family of ['harmonic-minor', 'melodic-minor'] as const) {
+  for (let index = 0; index < 7; index++) {
+    const mode = getMinorMode(family, 'C', index);
+    scaleNames.set(signature(mode.intervals), mode.name);
+  }
+}
+
+function templatesForScale(name: string): ProgressionTemplate[] {
+  if (name === 'Harmonic Minor') return MINOR_SCALE_PROGRESSIONS['harmonic-minor'];
+  if (name === 'Melodic Minor') return MINOR_SCALE_PROGRESSIONS['melodic-minor'];
+  const diatonic = BASE_TEMPLATE_IDS_BY_FLAVOR[name.toLowerCase()];
+  if (diatonic) return diatonic.map(id => PROGRESSION_TEMPLATES[id]);
+  return (SHAPE_LOOPS[name] ?? []).map(([title, romanNumerals, whyItFits], index) => ({
+    id: `${name}-${index}`, title, romanNumerals, whyItFits,
+  }));
+}
+
+const CHORD_SUFFIXES = ['', 'm', '7', 'm7', 'maj7', 'm6', '6', 'm7b5', 'dim', 'mMaj7', 'aug', 'dim7',
+  '7b5', '7#5', 'maj7#5', 'sus2', 'sus4'];
+
+// Use the backing player's chord formulas for both recommendations and validation.
+const chordChoices = CHORD_SUFFIXES.flatMap(suffix => {
+  const offsets = getChordPitchClassesFromSymbol('C' + suffix);
+  return [7, 5, 2, 10, 1, 8, 3, 9, 4, 11, 6, 0].map(root => ({
+    root, suffix, intervals: offsets.map(offset => (root + offset) % 12),
+  }));
+});
+
+function targetLoops(
+  tonic: string, active: Set<number>, extras: number[], template: ProgressionTemplate, profile: number[]
+): ProgressionTemplate[] {
+  // Keep the mode's characteristic movement in the loop, e.g. iv → V7 in
+  // harmonic minor. A bare five-note shape can also support a two-chord vamp.
+  const [home, contrast, third] = parseChordSequence(template.romanNumerals);
+  const isMode = profile.length === 7;
+  const vampHome = !isMode && profile.includes(11) ? 'imMaj7' : home;
+  const candidates = chordChoices
+    .filter(chord => chord.intervals.every(note => active.has(note)))
+    .map(chord => ({ ...chord, colors: extras.filter(note => chord.intervals.includes(note)) }))
+    .sort((a, b) => b.colors.length - a.colors.length);
+  const result: ProgressionTemplate[] = [];
+
+  for (const target of extras) {
+    // Prefer simple chords that voice several of the selected targets together.
+    const choices = candidates.filter(chord => chord.colors.includes(target)).slice(0, 2);
+    for (const { root, suffix, colors } of choices) {
+      const roman = getRomanNumeralLabelFromSemitones(root);
+      const minor = (suffix.startsWith('m') && !suffix.startsWith('maj')) || suffix.startsWith('dim');
+      const color = (minor ? roman.toLowerCase() : roman) + (suffix === 'm' ? '' : suffix);
+      const chord = renderRomanTokenAsChord(color, tonic);
+      const targetNames = chordNotesFromSymbol(chord).filter(note =>
+        colors.includes((getPitchClass(note) - getPitchClass(tonic) + 12) % 12));
+      const phrase = isMode && third !== home
+        ? [home, color, contrast, third] : [home, contrast, color, home];
+      result.push({
+        id: `color-${phrase.join('-')}`,
+        title: `${chord} turnaround`,
+        romanNumerals: phrase.join(' '),
+        whyItFits: `Play ${targetNames.join(' → ')} over ${chord}. Aim for ${tonic} when ${renderRomanTokenAsChord(home, tonic)} returns.`,
       });
-  });
+      if (!isMode && extras.length === 1) result.push({
+        id: `vamp-${vampHome}-${color}`,
+        title: `${chord} vamp`,
+        romanNumerals: `${vampHome} ${color} ${vampHome} ${color}`,
+        whyItFits: `Play the same phrase twice. End on ${tonic} the first time and ${targetNames[0]} over ${chord} the second.`,
+      });
+    }
+  }
+  return result;
+}
 
-  return { entries, uniqueNotes };
+function activeProgressions(
+  context: ProgressionRecommendationContext, intervals: number[], tonic: string,
+): PracticeProgression[] {
+  const active = new Set(intervals);
+  const targets = new Set(context.visibleTargetIntervals);
+  const skeleton = intervals.filter(interval => !targets.has(interval));
+  const profile = [context.scaleIntervals, intervals, skeleton].find(notes =>
+    notes && notes.every(note => active.has(note)) && scaleNames.has(signature(notes)));
+  if (!profile) return [];
+
+  const base = templatesForScale(scaleNames.get(signature(profile))!);
+  const extras = intervals.filter(note => !profile.includes(note));
+  const templates = extras.length ? targetLoops(tonic, active, extras, base[0], profile) : base;
+  const root = getPitchClass(tonic);
+  const seen = new Set<string>();
+  const results: PracticeProgression[] = [];
+  for (const template of templates) {
+    const chordNames = renderRomanProgressionToChords(template.romanNumerals, tonic);
+    if (seen.has(chordNames)) continue;
+    const pitches = parseChordSequence(chordNames).map(getChordPitchClassesFromSymbol);
+    if (pitches.some(chord => chord.length < 2 ||
+      chord.some(pitch => !active.has((pitch - root + 12) % 12)))) continue;
+    seen.add(chordNames);
+    results.push({ ...template, chordNames });
+  }
+  return results;
 }
 
 export function getPracticeProgressions(
   context: ProgressionRecommendationContext
 ): PracticeProgression[] {
+  const tonalKey = context.tonalCenterMode === 'major'
+    ? context.majorCenterKey
+    : context.minorCenterKey;
+  if (context.activeIntervals) {
+    return activeProgressions(context, context.activeIntervals, context.activeTonic ?? tonalKey);
+  }
   if (isMinorScaleFamily(context.scaleFamily)) {
     if (context.minorModeIndex && context.parentMinorKey) {
       const mode = getMinorMode(context.scaleFamily, context.parentMinorKey, context.minorModeIndex);
-      const notes = spellMinorScaleNotes(mode.rootName, mode.intervals);
-      const chordAtDegree = (degree: number) => {
-        // Keep the mode's spelling (e.g. B♭ in A Dorian ♭2) where playback supports it.
-        const note = nameToPc(notes[degree]) === mode.pitchClasses[degree]
-          ? notes[degree] : getNoteName(mode.pitchClasses[degree]);
-        if (context.scaleFamily === 'melodic-minor' && context.minorModeIndex === 6 && degree === 0) {
-          return `${note}7b5`;
-        }
-        const intervals = mode.intervals;
-        const root = intervals[degree];
-        const third = (intervals[(degree + 2) % 7] - root + 12) % 12;
-        const fifth = (intervals[(degree + 4) % 7] - root + 12) % 12;
-        const seventh = (intervals[(degree + 6) % 7] - root + 12) % 12;
-        const quality = third === 4 && fifth === 7 ? seventh === 10 ? '7' : 'maj7'
-          : third === 3 && fifth === 7 ? seventh === 11 ? 'mMaj7' : 'm7'
-          : third === 3 && fifth === 6 ? seventh === 9 ? 'dim7' : 'm7b5'
-          : third === 4 && fifth === 8 ? 'aug' : '';
-        return `${note}${quality}`;
-      };
-      const tonic = chordAtDegree(0);
-      return [1, 3].map((degree) => ({
-        id: `${context.scaleFamily}-mode-${context.minorModeIndex}-vamp-${degree}`,
-        title: `${mode.name} ${degree === 1 ? 'Neighbor' : 'Fourth'} Vamp`,
-        romanNumerals: degree === 1 ? '1–2–1–2' : '1–4–1–4',
-        chordNames: `${tonic} ${chordAtDegree(degree)} ${tonic} ${chordAtDegree(degree)}`,
-        whyItFits: `The second chord colors ${mode.rootName} ${mode.name} while the tonic stays central.`,
-      }));
+      return activeProgressions(context, mode.intervals, mode.rootName).slice(0, 2);
     }
     return MINOR_SCALE_PROGRESSIONS[context.scaleFamily].map((template) => ({
       ...template,
       chordNames: renderRomanProgressionToChords(template.romanNumerals, context.minorCenterKey),
     }));
   }
-  const tonalKey = context.tonalCenterMode === 'major'
-    ? context.majorCenterKey
-    : context.minorCenterKey;
   const flavorId = getFlavorId(
     context.scaleFamily,
     context.tonalCenterMode,

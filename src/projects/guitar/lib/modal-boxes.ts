@@ -1,10 +1,9 @@
-import { generateBoxShapePatterns, getPitchClass, getRelativeMinorKeyFromMajor, normalizeMajorKeyName } from './box-shapes';
+import { getNoteName, getPitchClass, getRelativeMinorKeyFromMajor, normalizeMajorKeyName } from './box-shapes';
 import { minorModeSlug } from './box-view-url';
 import { MINOR_MODE_NAMES } from './minor-modes';
 import { getMinorScaleDefinition, spellMinorScaleNotes } from './minor-scales';
 
 export const MAJOR_DEGREES = [0, 2, 4, 5, 7, 9, 11];
-const STANDARD_TUNING = [4, 9, 2, 7, 11, 4];
 const DIATONIC_NAMES = ['Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian'];
 
 export const MODAL_PRIMITIVES = {
@@ -13,7 +12,6 @@ export const MODAL_PRIMITIVES = {
   Z: { degrees: [2, 5], shifts: [-1, -1] },
 } as const;
 export type ModalPrimitive = keyof typeof MODAL_PRIMITIVES;
-export type TriadQuality = 'major' | 'minor';
 
 const PARENTS = {
   diatonic: { name: 'Major', intervals: MAJOR_DEGREES, modes: DIATONIC_NAMES },
@@ -71,15 +69,6 @@ export function getMirrorMode(mode: ModalMode) {
   return MODES_BY_INTERVALS.get(reflected.join(','))!;
 }
 
-export function getOneFretMoves(mode: ModalMode) {
-  return PRACTICE_MODES.flatMap(candidate => {
-    const changes = getChangingDegrees([mode, candidate]);
-    const degree = changes[0];
-    if (changes.length !== 1 || Math.abs(candidate.intervals[degree] - mode.intervals[degree]) !== 1) return [];
-    return [{ mode: candidate, degree }];
-  }).sort((a, b) => a.degree - b.degree);
-}
-
 // Each row holds five scale degrees and links one diatonic mode to two new
 // modes. Columns pair by pitch-class reflection x -> 7 - x (mod 12).
 const TRIAD_MODE_GROUPS = [
@@ -102,12 +91,6 @@ export const TRIAD_PRACTICE = {
   minor: TRIAD_MODE_GROUPS.map(group => group.minor),
 };
 
-export function getChangingDegrees(modes: readonly ModalMode[]) {
-  return MAJOR_DEGREES.flatMap((_, degree) =>
-    modes.some(mode => mode.intervals[degree] !== modes[0].intervals[degree]) ? [degree] : []
-  );
-}
-
 export function getGeometryIntervals(primitive: ModalPrimitive, altered: readonly boolean[]) {
   const { degrees, shifts } = MODAL_PRIMITIVES[primitive];
   const intervals = [...MAJOR_DEGREES];
@@ -121,15 +104,6 @@ export function getGeometryMode(intervals: number[], tonicDegree: number) {
   return MODES_BY_INTERVALS.get(rotateDegrees(intervals, tonicDegree).join(','))!;
 }
 
-export function modalKeys(key: string, mode: ModalMode, relative: boolean) {
-  if (relative) {
-    const tonic = spellMinorScaleNotes(key, mode.parentIntervals)[mode.parentDegree];
-    return { tonic, parent: key };
-  }
-  const parent = spellMinorScaleNotes(key, mode.intervals)[(7 - mode.parentDegree) % 7];
-  return { tonic: key, parent };
-}
-
 export function displayNote(note: string) {
   return note.replaceAll('#', '♯').replaceAll('b', '♭');
 }
@@ -139,85 +113,82 @@ export function getModalDegreeLabel(interval: number, degree: number) {
   return (difference < 0 ? '♭'.repeat(-difference) : '♯'.repeat(difference)) + (degree + 1);
 }
 
-// Label the templates by the actual bass pitch in the G system. Keeping
-// these exact string assignments through transposition retains the X/Y/Z
-// geometry, including the two-note string and the optional overlaps.
-const PRIMITIVE_BY_DEGREE: ModalPrimitive[] = ['X', 'Z', 'Y', 'X', 'X', 'Z', 'Y'];
-const REFERENCE_ROOT = getPitchClass('G');
-export const MODAL_POSITIONS = generateBoxShapePatterns('G', 'major').map((box) => {
-  const degrees = box.pattern.map((frets, string) => frets.map(fret =>
-    MAJOR_DEGREES.indexOf((STANDARD_TUNING[string] + fret - REFERENCE_ROOT + 12) % 12)
-  ));
-  const tonicDegree = degrees[0][0];
-  const primitives = (Object.keys(MODAL_PRIMITIVES) as ModalPrimitive[]).filter((primitive) =>
-    degrees.every(row => row.filter(degree => !(MODAL_PRIMITIVES[primitive].degrees as readonly number[]).includes(degree)).length === 2)
-  );
-  return {
-    number: box.shapeNumber,
-    name: DIATONIC_NAMES[tonicDegree],
-    tonicDegree,
-    primitive: PRIMITIVE_BY_DEGREE[tonicDegree],
-    primitives,
-    frets: box.pattern,
-    degrees,
-  };
-});
+// Each bit chooses one of the two auxiliary pitches. The seven degrees here
+// are always indexed from the reference scale, even when we hear another tonic.
+export const SKELETON_CHOICES = (['X', 'Y', 'Z'] as const).flatMap(primitive =>
+  [0, 1, 2, 3].flatMap(variation => {
+    const altered = [Boolean(variation & 1), Boolean(variation & 2)];
+    const intervals = getGeometryIntervals(primitive, altered);
+    return intervals.flatMap((_, degree) => {
+      const mode = getGeometryMode(intervals, degree);
+      return mode.intervals[4] === 7 ? [{ primitive, variation, altered, intervals, degree, mode }] : [];
+    });
+  })
+);
+export type SkeletonChoice = (typeof SKELETON_CHOICES)[number];
 
-export const DEFAULT_MODAL_POSITION = MODAL_POSITIONS.findIndex(position => position.tonicDegree === 0);
+function findChoice(primitive: ModalPrimitive, variation: number, degree: number) {
+  return SKELETON_CHOICES.find(c =>
+    c.primitive === primitive && c.variation === variation && c.degree === degree);
+}
 
-// Convert links from the original single-box practice view once, before
-// switching to named modes. The box number in those links was zero-based.
+// Relative to G, these are A minor, G major, E minor and D major.
+// In each of these four grips the triad is part of the fixed skeleton.
+export const STARTING_GRIPS = [
+  findChoice('X', 0, 1)!, findChoice('Y', 0, 0)!,
+  findChoice('Y', 0, 5)!, findChoice('Z', 0, 4)!,
+];
+
+export function getVoicings(choice: SkeletonChoice) {
+  const { primitive, degree, intervals } = choice;
+  return [0, 1, 2, 3].map(variation => {
+    const candidate = findChoice(primitive, variation, degree);
+    return candidate?.intervals[degree] === intervals[degree] ? candidate : undefined;
+  });
+}
+
+export function getDefaultChoice(mode: ModalMode) {
+  // Use the unaltered grip at the Dorian and Mixolydian overlaps. Harmonic
+  // minor / major keep 1 and 5. In the last mirror pair one anchor is added.
+  const choices = SKELETON_CHOICES.filter(c => c.mode.id === mode.id);
+  const primary = choices.find(c => c.variation === 0 && STARTING_GRIPS.includes(c))
+    ?? choices.find(c => STARTING_GRIPS.some(g => g.primitive === c.primitive && g.degree === c.degree));
+  if (primary) return primary;
+  const preferred = mode.name === 'Harmonic Minor' || mode.name === 'Lydian ♯2' ? 'X' : 'Z';
+  return choices.find(c => c.primitive === preferred)!;
+}
+
+export function getReferenceKey(tonic: string, choice: SkeletonChoice) {
+  return normalizeMajorKeyName(getNoteName(getPitchClass(tonic) - choice.intervals[choice.degree]));
+}
+
+export function getChoiceTonic(reference: string, choice: SkeletonChoice) {
+  return spellMinorScaleNotes(reference, choice.intervals)[choice.degree];
+}
+
+// Older links used the parent key, or the bass degree of a seven-position
+// template. Convert them once. New links store the tonic and exact grip.
 export function readModalSelection(search: string, key: string) {
   const params = new URLSearchParams(search);
   const hold = params.get('hold');
   if (hold === 'major' || hold === 'minor') {
     const group = TRIAD_PRACTICE[hold][Number(params.get('group'))];
     const mode = group?.[Number(params.get('variant'))] ?? TRIAD_PRACTICE[hold][0][0];
-    return { mode, key: hold === 'minor' ? getRelativeMinorKeyFromMajor(key) : key, relative: false };
+    return { choice: getDefaultChoice(mode), key: hold === 'minor' ? getRelativeMinorKeyFromMajor(key) : key };
   }
   if (['box', 'primitive', 'tonic', 'alter'].some(field => params.has(field))) {
-    const box = MODAL_POSITIONS[Number(params.get('box'))] ?? MODAL_POSITIONS[DEFAULT_MODAL_POSITION];
-    const requested = params.get('primitive') as ModalPrimitive;
-    const primitive = box.primitives.includes(requested) ? requested : box.primitive;
-    const flags = Number(params.get('alter'));
-    const intervals = getGeometryIntervals(primitive, [Boolean(flags & 1), Boolean(flags & 2)]);
-    const degree = Number(params.get('tonic') ?? box.tonicDegree);
-    if (Number.isInteger(degree) && degree >= 0 && degree < 7) {
-      const mode = getGeometryMode(intervals, degree);
-      if (mode.intervals[4] === 7) {
-        const tonic = spellMinorScaleNotes(key, intervals)[degree];
-        return { mode, key: normalizeMajorKeyName(tonic), relative: false };
-      }
-    }
+    const box = Number(params.get('box'));
+    const degree = Number(params.get('tonic') ?? box);
+    const oldPrimitive = (['X', 'Z', 'Y', 'X', 'X', 'Z', 'Y'] as const)[box] ?? 'X';
+    const requested = params.get('primitive');
+    const primitive = requested === 'X' || requested === 'Y' || requested === 'Z' ? requested : oldPrimitive;
+    const choice = findChoice(primitive, Number(params.get('alter')) & 3, degree);
+    if (choice) return { choice, key: normalizeMajorKeyName(getChoiceTonic(key, choice)) };
   }
-  const mode = PRACTICE_MODES.find(mode => mode.slug === params.get('mode')) ?? PRACTICE_MODES[0];
-  return { mode, key, relative: params.get('root-follows-mode') === '1' };
-}
-
-export function buildModalPosition(
-  position: (typeof MODAL_POSITIONS)[number],
-  key: string,
-  intervals: number[],
-  variants: readonly number[][],
-  hold: TriadQuality | 'geometry',
-) {
-  const transpose = (getPitchClass(key) - REFERENCE_ROOT + 12) % 12;
-  const tonicDegree = hold === 'minor' ? 5 : 0;
-  const makePattern = (scale: number[]) => position.frets.map((row, string) => row.map((fret, index) => {
-    const degree = position.degrees[string][index];
-    const fromTonic = (degree - tonicDegree + 7) % 7;
-    const baseline = (MAJOR_DEGREES[degree] - MAJOR_DEGREES[tonicDegree] + 12) % 12;
-    return fret + transpose + scale[fromTonic] - baseline;
-  }));
-  // Place every variant within the same octave range. A pitch change near
-  // the nut must not move any of the shared notes to a different octave.
-  const lowest = Math.min(...variants.flatMap(variant => makePattern(variant).flat()));
-  const highest = Math.max(...variants.flatMap(variant => makePattern(variant).flat()));
-  const octave = -12 * Math.floor(lowest / 12);
-  const pattern = makePattern(intervals).map(row => row.map(fret => fret + octave));
-  return {
-    pattern,
-    fretRange: { start: Math.max(0, lowest + octave - 1), end: highest + octave },
-    degrees: position.degrees.map(row => row.map(degree => (degree - tonicDegree + 7) % 7)),
-  };
+  const mode = PRACTICE_MODES.find(m => m.slug === params.get('mode')) ?? PRACTICE_MODES[0];
+  const choice = SKELETON_CHOICES.find(c => c.mode === mode && c.primitive === params.get('skeleton')
+    && c.variation === Number(params.get('variation'))) ?? getDefaultChoice(mode);
+  const tonic = params.get('root-follows-mode') === '1'
+    ? spellMinorScaleNotes(key, mode.parentIntervals)[mode.parentDegree] : key;
+  return { choice, key: normalizeMajorKeyName(tonic) };
 }

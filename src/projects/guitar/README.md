@@ -29,7 +29,7 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ### Minor scales in Box Shapes
 
-In **Box Shapes → Pentatonic (5)**, choose a parent scale family, then one of its seven modes. **Diatonic** contains the familiar modes, including Aeolian for natural minor. **Harmonic Minor** and **Melodic Minor** share the raised-seventh skeleton and each offer seven modes. Their **Off** choice shows the five-note parent skeleton. Selecting a mode adds both target tones to show all seven notes.
+In **Box Shapes → Pentatonic (5)**, choose **Ordinary pentatonic** or **Middle pinch**. Ordinary pentatonic contains the seven diatonic modes. Middle pinch shares one raised-seventh skeleton across the harmonic and melodic minor rows, each with seven modes. **Off** shows the five-note skeleton. Selecting a mode adds both target tones to show all seven notes. An emerald outline identifies modes containing a perfect fifth.
 
 The **Arpeggio colors only (')** display setting keeps the selected mode's arpeggio notes colored and shows other notes and shape overlays in black and white. The fretboard wood, strings, and inlays keep their normal colors. Press apostrophe to toggle the setting; all notes remain visible.
 
@@ -39,13 +39,13 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 | Harmonic minor | 1 ♭3 4 5 7 | 2, ♭6 |
 | Melodic minor | 1 ♭3 4 5 7 | 2, 6 |
 
-With **Root follows mode** on, the circle of fifths selects the parent minor tonic. Switching modes keeps the parent scale and box geometry fixed. The tonic and degree labels rotate. For example, A melodic minor gives B Dorian ♭2.
+In **Relative** practice, the circle of fifths selects the parent minor tonic. Switching modes keeps the parent scale and box geometry fixed. The tonic and degree labels rotate. For example, A melodic minor gives B Dorian ♭2.
 
-With **Root follows mode** off, switching modes keeps a relative minor/major pair. A major tonic triad selects the major key. Minor, diminished and augmented triads select the minor key. For E minor / G major, Phrygian Dominant, Lydian ♯2, Lydian Dominant and Mixolydian ♭6 use G. The other ten modes use E. The fretboard, arpeggio colors and practice chords use the parent scale that supplies the selected mode. For example, A Dorian ♭2 uses G melodic minor.
+In **Parallel** practice, switching modes keeps a relative minor/major pair. A major tonic triad selects the major key. Minor, diminished and augmented triads select the minor key. For E minor / G major, Phrygian Dominant, Lydian ♯2, Lydian Dominant and Mixolydian ♭6 use G. The other ten modes use E. The fretboard, arpeggio colors and practice chords use the parent scale that supplies the selected mode. For example, A Dorian ♭2 uses G melodic minor.
 
-In parallel mode practice, each position starts from the selected minor key’s box. The skeleton and targets shift locally to fit the mode. A note that would fall below the nut is skipped, and any missing scale tone is added at the nearest playable fret for that box. Amber rings mark raised sevenths that stay in place. The raised-seventh skeleton is a teaching extension of minor pentatonic.
+In middle-pinch parallel practice, the five intact shapes transpose to the selected mode’s minor parent. For example, C Phrygian Dominant uses F harmonic minor. Amber rings mark the parent’s raised seventh. A target that would fall below the nut moves to the adjacent lower string at the same pitch, where playable.
 
-Harmonic minor places the ♭6 one fret to the right of the blue stack's 5. Melodic minor places the 6 two frets to the left of the stack's 7 where that fret exists. Both use note markers without connector lines.
+Harmonic minor places the ♭6 one fret to the right of the blue stack's 5. Melodic minor places the 6 two frets to the left of the stack's 7 or on the lower string at the nut. Both use note markers without connector lines.
 
 The progression panel suggests chords from the chosen mode's parent scale. The displayed melodic minor is the ascending / jazz form in both directions.
 

@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   applyMinorBoxTargets,
-  deformParallelMinorBoxes,
   getNoteName,
   getBoxPositionLabel,
   getDisplayOrderedBoxPatterns,
@@ -24,11 +23,13 @@ import ChordCheatSheetPanel from './ChordCheatSheetPanel';
 import PracticeProgressionsPanel from './PracticeProgressionsPanel';
 import ModalBoxes from './ModalBoxes';
 import MiddlePinchModes from './MiddlePinchModes';
+import modeButtonStyles from './ModeButtons.module.css';
 import { getChordPitchClassesFromSymbol } from '../lib/looper-sync';
 import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getPracticeBoxSequence } from '../lib/practice-ordering';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
+import { MAJOR_MODE_DEFINITIONS } from '../lib/major-scale-runs';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
 import {
   getChordCheatSheetData,
@@ -176,6 +177,7 @@ function ClassicBoxShapes({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showBoxControls, setShowBoxControls] = useState(true);
   const boxControlsId = useId();
+  const perfectFifthLegendId = useId();
   const [showRectangleAndStack, setShowRectangleAndStack] = useState(initialUrl.shapes ?? true);
   const [showIntervalLabels, setShowIntervalLabels] = useState(initialUrl.labels ?? true);
   const [showPositionLabels, setShowPositionLabels] = useState(initialUrl.positionLabels ?? true);
@@ -291,7 +293,9 @@ function ClassicBoxShapes({
   const selectKey = useCallback((key: string) => {
     onSelectedMajorKeyChange(parallelMode?.hasMajorTriad ? getRelativeMinorKeyFromMajor(key) : key);
   }, [onSelectedMajorKeyChange, parallelMode]);
-  const effectiveScaleKey = (parallelMode ? minorCenterKey : minorMode?.parentKey)
+  // The mode's parent owns the entire fingering, including both targets.
+  // The modal tonic only determines the labels, halos and harmony.
+  const effectiveScaleKey = minorMode?.parentKey
     ?? (scaleFamily === 'major' ? majorCenterKey : patternMinorKey);
   const activeScaleFamily = useMemo<BoxScaleFamily>(
     () => selectedSkeletonMode && scaleFamily === 'pentatonic' ? selectedSkeletonMode
@@ -303,7 +307,7 @@ function ClassicBoxShapes({
     return generateBoxShapePatterns(effectiveScaleKey, activeScaleFamily);
   }, [effectiveScaleKey, activeScaleFamily]);
 
-  const orderedPatterns = useMemo(
+  const basePatterns = useMemo(
     () => getDisplayOrderedBoxPatterns(
       shapePatterns,
       activeScaleFamily,
@@ -313,13 +317,6 @@ function ClassicBoxShapes({
     ),
     [shapePatterns, activeScaleFamily, tonalCenterMode, majorCenterKey]
   );
-  const parallelShapes = useMemo(
-    () => parallelMode && minorDefinition
-      ? deformParallelMinorBoxes(orderedPatterns, effectiveScaleKey, minorDefinition.intervals, parallelMode.pitchClasses)
-      : null,
-    [parallelMode, minorDefinition, orderedPatterns, effectiveScaleKey]
-  );
-  const basePatterns = parallelShapes?.boxes ?? orderedPatterns;
   const fixedRoot = !rootFollowsMode && legacyMode !== 'off'
     ? getHexatonicModeTonalCenter(legacyMode) === 'major' ? majorCenterKey : minorCenterKey
     : undefined;
@@ -345,10 +342,9 @@ function ClassicBoxShapes({
   const minorTargetOptions = useMemo(() => {
     if (!minorDefinition) return null;
     const root = getPitchClass(effectiveScaleKey);
-    const pair = showMinorTargets ? minorDefinition.targetIntervals.map(interval =>
-      (root + (parallelShapes?.moveInterval(interval) ?? interval) + 12) % 12) : [];
+    const pair = showMinorTargets ? minorDefinition.targetIntervals.map(interval => (root + interval) % 12) : [];
     return getMinorTargetOptions(skeletonPitches, pair, selectedSkeletonMode ? pinchTargets : [], displayRootPitchClass, root);
-  }, [minorDefinition, effectiveScaleKey, showMinorTargets, parallelShapes, skeletonPitches, selectedSkeletonMode,
+  }, [minorDefinition, effectiveScaleKey, showMinorTargets, skeletonPitches, selectedSkeletonMode,
     pinchTargets, displayRootPitchClass]);
 
   const visibleTargetTones = useMemo<VisibleTargetTone[]>(
@@ -392,13 +388,12 @@ function ClassicBoxShapes({
 
   const minorNoteLabels = useMemo(() => {
     if (!minorDefinition) return undefined;
-    const parentKey = minorMode?.parentKey ?? effectiveScaleKey;
-    const notes = spellMinorScaleNotes(parentKey, minorDefinition.intervals);
+    const notes = spellMinorScaleNotes(effectiveScaleKey, minorDefinition.intervals);
     // Off can be built from either row. Spell both sixths correctly even
     // if the previous named scale used the other one.
     if (selectedSkeletonMode && !minorMode) {
       const other = selectedSkeletonMode === 'harmonic-minor' ? 'melodic-minor' : 'harmonic-minor';
-      notes.push(spellMinorScaleNotes(parentKey, getMinorScaleDefinition(other).intervals)[5]);
+      notes.push(spellMinorScaleNotes(effectiveScaleKey, getMinorScaleDefinition(other).intervals)[5]);
     }
     return Object.fromEntries(notes.map(note => [getPitchClass(note), note]));
   }, [minorDefinition, minorMode, selectedSkeletonMode, effectiveScaleKey]);
@@ -877,7 +872,6 @@ function ClassicBoxShapes({
                   )}
                   {scaleFamily === 'pentatonic' && (
                     <>
-                      <DisplaySwitch label="Root follows mode" checked={rootFollowsMode} onChange={checked => { setRootFollowsMode(checked); setPinchTargets([]); }} />
                       <DisplaySwitch label="Arpeggio colors only (')" checked={arpeggioColorsOnly} onChange={setArpeggioColorsOnly} />
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                         Keep arpeggio notes in color; show other notes and shape overlays in black and white.
@@ -937,7 +931,9 @@ function ClassicBoxShapes({
               </svg>
             </button>
             <div id={boxControlsId} hidden={!showBoxControls}>
-            <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
+            <div className={`grid gap-4 lg:items-start ${scaleFamily === 'pentatonic'
+              ? 'sm:grid-cols-2 min-[1160px]:grid-cols-4'
+              : 'lg:grid-cols-3'}`}>
               <div className="flex flex-col items-center text-center">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                   Tonal Center
@@ -976,6 +972,34 @@ function ClassicBoxShapes({
                   Relative pair: Ctrl+M for minor, Ctrl+Shift+M for major. Keeps the heptatonic selection.
                 </p>}
               </div>
+
+              {scaleFamily === 'pentatonic' && (
+                <div className="flex flex-col items-center text-center">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Mode Relationship
+                  </p>
+                  <div role="group" aria-label="Mode relationship" className={SEGMENT_WRAPPER_CLASS}>
+                    {[
+                      { label: 'Relative', follows: true },
+                      { label: 'Parallel', follows: false },
+                    ].map(({ label, follows }) => (
+                      <button key={label} type="button"
+                        aria-pressed={rootFollowsMode === follows}
+                        onClick={() => {
+                          if (rootFollowsMode === follows) return;
+                          setRootFollowsMode(follows);
+                          setPinchTargets([]);
+                        }}
+                        className={getSegmentButtonClass(rootFollowsMode === follows)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {rootFollowsMode ? 'Fixed shapes · changing modal tonic' : 'Fixed key pair · changing parent scale'}
+                  </p>
+                </div>
+              )}
 
               <div className="flex flex-col items-center text-center">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -1062,20 +1086,23 @@ function ClassicBoxShapes({
                       onClick={() => { if (!selectedSkeletonMode) selectPinchMode('harmonic-minor', -1); }}
                       className={getSegmentButtonClass(!!selectedSkeletonMode)}>Middle pinch</button>
                   </div>
-                  {selectedSkeletonMode && (parallelMode && minorModeIndex > 0 ? (
-                    <p className="mt-2 text-sm text-slate-300">Root follows mode is off. The shapes adjust around the selected tonic.</p>
-                  ) : (
-                    <p className="mt-2 text-sm text-slate-300">
-                      Parent skeleton 1 · ♭3 · 4 · 5 · 7
-                      {' · '}Raise ♭7 one fret. <span className="text-amber-300">{minorNoteLabels?.[(getPitchClass(minorCenterKey) + 11) % 12]} → {minorCenterKey}</span>
+                  {selectedSkeletonMode && minorDefinition && minorNoteLabels && (
+                    <p className="mt-2 flex flex-wrap justify-center gap-x-4 text-sm text-slate-300">
+                      <span>Parent skeleton 1 · ♭3 · 4 · 5 · 7</span>
+                      <span className="font-semibold text-white">
+                        {minorDefinition.skeletonIntervals.map(interval =>
+                          minorNoteLabels[(getPitchClass(effectiveScaleKey) + interval) % 12]).join(' · ')}
+                      </span>
+                      <span>Raise ♭7 one fret. <span className="text-amber-300">{minorNoteLabels[(getPitchClass(effectiveScaleKey) + 11) % 12]} → {effectiveScaleKey}</span></span>
                     </p>
-                  ))}
+                  )}
                   <p className="mb-2 mt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                     {selectedSkeletonMode ? 'Heptatonic Modes' : 'Diatonic Modes'}
                   </p>
                   {selectedSkeletonMode ? (
                     <MiddlePinchModes minorKey={minorCenterKey} family={selectedSkeletonMode} index={minorModeIndex}
-                      rootFollowsMode={rootFollowsMode} onSelect={selectPinchMode} />
+                      rootFollowsMode={rootFollowsMode} onSelect={selectPinchMode}
+                      perfectFifthLegendId={perfectFifthLegendId} />
                   ) : (
                     <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10">
                       <button
@@ -1089,6 +1116,7 @@ function ClassicBoxShapes({
                       </button>
                       {HEXATONIC_MODE_OPTIONS.map((modeOption, index) => {
                         const isActive = hexatonicMode === modeOption.id;
+                        const hasPerfectFifth = MAJOR_MODE_DEFINITIONS[index].intervals.some(interval => interval === 7);
                         return (
                           <button
                             key={modeOption.id}
@@ -1096,7 +1124,8 @@ function ClassicBoxShapes({
                             onClick={() => handleHeptatonicModeSelection(modeOption.id)}
                             aria-pressed={isActive}
                             aria-keyshortcuts={String(index + 1)}
-                            className={getSegmentButtonClass(isActive)}
+                            className={`${getSegmentButtonClass(isActive)}${hasPerfectFifth ? ' ' + modeButtonStyles.perfectFifth : ''}`}
+                            aria-describedby={hasPerfectFifth ? perfectFifthLegendId : undefined}
                             title={useRelativeMode ? `${modeOption.label} from ${majorCenterKey} major` : modeOption.description}
                           >
                             {modeOption.label}
@@ -1105,6 +1134,10 @@ function ClassicBoxShapes({
                       })}
                     </div>
                   )}
+                  <p id={perfectFifthLegendId} className="mt-2 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                    <span aria-hidden="true" className={`inline-block h-3 w-4 rounded-sm ${modeButtonStyles.perfectFifth}`} />
+                    Outlined modes contain a perfect fifth (1–5).
+                  </p>
                   {!selectedSkeletonMode && (
                     <p className="mt-1 text-xs text-slate-400">
                       Keys: 0 Off · 1 Ionian · 2 Dorian · 3 Phrygian · 4 Lydian · 5 Mixolydian · 6 Aeolian · 7 Locrian

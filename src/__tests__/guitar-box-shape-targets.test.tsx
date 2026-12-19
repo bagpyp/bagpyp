@@ -234,13 +234,12 @@ describe('pentatonic box arpeggio colors', () => {
 
     const box = screen.getAllByTestId('box')[0];
     expect(box).toHaveAttribute('data-root', '9');
-    fireEvent.click(button('Settings'));
-    const rootFollowsMode = screen.getByRole('switch', { name: 'Root follows mode' });
-    fireEvent.click(rootFollowsMode);
+    fireEvent.click(button('Parallel'));
     expect(box).toHaveAttribute('data-root', '4');
     expect(JSON.parse(box.dataset.labels!)[4]).toBe('1');
     const dorianPatterns = boxPatterns();
 
+    fireEvent.click(button('Settings'));
     fireEvent.click(arpeggioSwitch());
     expect(box).toHaveAttribute('data-root', '4');
     expect(JSON.parse(box.dataset.labels!)[4]).toBe('1');
@@ -283,7 +282,7 @@ describe('pentatonic box arpeggio colors', () => {
   it.each([
     { parent: 'Harmonic Minor', mode: 'Phrygian Dominant', root: 11, chord: [11, 3, 6] },
     { parent: 'Melodic Minor', mode: 'Lydian Dominant', root: 9, chord: [9, 1, 4] },
-  ])('switches $mode to the paired major tonic and back with Root follows mode', ({ parent, mode, root, chord }) => {
+  ])('switches $mode to the paired major tonic and back with Relative and Parallel', ({ parent, mode, root, chord }) => {
     renderMinorBoxes('E');
     fireEvent.click(button('Middle pinch'));
     fireEvent.click(button(parent));
@@ -292,8 +291,7 @@ describe('pentatonic box arpeggio colors', () => {
 
     fireEvent.click(button('Settings'));
     fireEvent.click(arpeggioSwitch());
-    const followRoot = screen.getByRole('switch', { name: 'Root follows mode' });
-    fireEvent.click(followRoot);
+    fireEvent.click(button('Parallel'));
 
     expect(screen.getByRole('heading', { name: `G ${mode} - 5 Box Shapes` })).toBeInTheDocument();
     expect(button(mode)).toHaveAttribute('aria-pressed', 'true');
@@ -307,7 +305,7 @@ describe('pentatonic box arpeggio colors', () => {
     expect(colorPitchClasses()).toEqual([7, 11, 2]);
     expect(boxPatterns()).not.toEqual(original);
 
-    fireEvent.click(followRoot);
+    fireEvent.click(button('Relative'));
     expect(colorPitchClasses()).toEqual(chord);
     expect(boxPatterns()).toEqual(original);
     for (const box of screen.getAllByTestId('box')) {

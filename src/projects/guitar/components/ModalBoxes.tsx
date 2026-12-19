@@ -370,8 +370,8 @@ export default function ModalBoxes({
         <div className="mx-auto max-w-[1260px] py-3">
           <header className="flex flex-wrap items-center justify-between gap-2">
             <div role="group" aria-label="Box family" className="flex gap-1 rounded-lg bg-slate-950/60 p-1">
-              <button type="button" className={buttonClass(true)} aria-pressed="true">Skeletons (5)</button>
               <button type="button" className={buttonClass()} onClick={onSelectPentatonic}>Pentatonic (5)</button>
+              <button type="button" className={buttonClass(true)} aria-pressed="true">Skeletons (5)</button>
             </div>
             <div className="hidden min-w-0 max-w-[800px] flex-1 md:block [&>svg]:min-w-0">
               <CircleOfFifthsSelector selectedKey={key} onSelectKey={changeKey} rootPitchClass={root}
@@ -448,7 +448,7 @@ export default function ModalBoxes({
           </section>
         </div>
 
-        <section aria-label="Practice controls" className={`${practice.progressions ? '' : 'sticky'} top-[133px] z-20 -mx-2 border-y border-slate-700 bg-slate-900/95 px-2 py-2 backdrop-blur [.fullscreen-active_&]:top-[69px] ${controlsOpen ? '' : 'hidden'}`}>
+        <section aria-label="Practice controls" className={`sticky top-[133px] z-20 -mx-2 border-y border-slate-700 bg-slate-900/95 px-2 py-2 backdrop-blur [.fullscreen-active_&]:top-[69px] ${controlsOpen ? '' : 'hidden'}`}>
           <div className="mx-auto max-w-[1260px]">
             <div className="flex flex-wrap items-center justify-between gap-2 lg:grid lg:grid-cols-[1fr_auto_1fr]">
               <div className="relative rounded-md focus-within:ring-2 focus-within:ring-sky-300 lg:w-56" aria-live="polite">
@@ -511,14 +511,16 @@ export default function ModalBoxes({
             </div>
           </div>
         </section>
-        <div className={practice.progressions ? 'mt-3 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : undefined}>
+        <div className="relative mx-auto max-w-[1260px]">
           {practice.progressions && (
+            <div className="mb-4 min-[2000px]:absolute min-[2000px]:bottom-0 min-[2000px]:left-[calc(100%+12px)] min-[2000px]:top-0 min-[2000px]:mb-0 min-[2000px]:w-[340px]">
             <ChordProgressionsPanel
               selectionLabel={layer === 'full' ? modeName : `${modeName} · ${degrees.map(d => displayNote(notes[d])).join(' ')}`}
               progressions={getProgressionsForNotes(tonic, degrees.map(d => mode.intervals[d]),
                 moving.filter(d => degrees.includes(d)).map(d => mode.intervals[d]))}
               onClose={() => update({ progressions: false })}
             />
+            </div>
           )}
           <ModalBoards reference={reference} tonic={tonic} practice={practice} />
         </div>

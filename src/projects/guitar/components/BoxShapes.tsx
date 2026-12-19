@@ -221,7 +221,7 @@ function ClassicBoxShapes({
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const circleSelectorRef = useRef<HTMLDivElement | null>(null);
   const scaleFamilyOptions = useMemo(
-    () => getBoxScaleFamilyOptions().filter((option) => option.value === 'major' || option.value === 'pentatonic'),
+    () => getBoxScaleFamilyOptions().filter((option) => option.value === 'major' || option.value === 'pentatonic').reverse(),
     []
   );
 
@@ -381,7 +381,7 @@ function ClassicBoxShapes({
     [minorTargetOptions, patternMajorKey, patternMinorKey, displayRootPitchClass]
   );
 
-  const scaleName = minorMode?.name ?? (selectedSkeletonMode ? 'Middle pinch' : minorDefinition?.label)
+  const scaleName = minorMode?.name ?? (selectedSkeletonMode ? 'Minor variants' : minorDefinition?.label)
     ?? (tonalCenterMode === 'major' ? 'Major Pentatonic' : 'Minor Pentatonic');
   const scaleFamilyLabel = `${scaleName} (5 boxes)`;
 
@@ -938,15 +938,15 @@ function ClassicBoxShapes({
               <div className="mt-4 space-y-3 text-center">
                 <div className="flex flex-col items-center">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Skeleton
+                    Pentatonic family
                   </p>
                   <div className={`${SEGMENT_WRAPPER_CLASS} max-sm:grid max-sm:grid-cols-2 [&>button]:max-sm:px-2`}>
                     <button type="button" aria-pressed={!selectedSkeletonMode}
                       onClick={() => { if (selectedSkeletonMode) setHexatonicMode('off'); }}
-                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Ordinary pentatonic</button>
+                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Pentatonic</button>
                     <button type="button" aria-pressed={!!selectedSkeletonMode}
                       onClick={() => { if (!selectedSkeletonMode) selectPinchMode('harmonic-minor', -1); }}
-                      className={getSegmentButtonClass(!!selectedSkeletonMode)}>Middle pinch</button>
+                      className={getSegmentButtonClass(!!selectedSkeletonMode)}>Minor variants</button>
                   </div>
                   {selectedSkeletonMode && minorDefinition && minorNoteLabels && (
                     <p className="mt-2 flex flex-wrap justify-center gap-x-4 text-sm text-slate-300">
@@ -1089,13 +1089,15 @@ function ClassicBoxShapes({
             </div>
           </section>
 
-          <div className={showProgressions ? 'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : undefined}>
+          <div className="relative mx-auto max-w-[1260px]">
             {showProgressions && (
+              <div className="mb-4 min-[2000px]:absolute min-[2000px]:bottom-0 min-[2000px]:left-[calc(100%+12px)] min-[2000px]:top-0 min-[2000px]:mb-0 min-[2000px]:w-[340px]">
               <ChordProgressionsPanel
                 selectionLabel={selectionLabel}
                 progressions={practiceProgressions}
                 onClose={() => setShowProgressions(false)}
               />
+              </div>
             )}
             <div className="min-w-0">
                 {scaleFamily === 'pentatonic' && <div className="mb-5 flex flex-col items-center gap-2 text-center">

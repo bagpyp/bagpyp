@@ -40,7 +40,7 @@ function Workbench({ initialFamily = 'pentatonic', initialKey = 'C' }: { initial
 }
 
 function selectPinchParent(name: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Middle pinch' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Minor variants' }));
   fireEvent.click(screen.getByRole('button', { name }));
 }
 
@@ -99,7 +99,7 @@ it('accentuates exactly the modes with a perfect fifth and keeps every mode sele
     expect(button).toHaveAttribute('aria-pressed', 'true');
   };
   [...stable.slice(0, 6), 'Locrian'].forEach(assertMode);
-  fireEvent.click(screen.getByRole('button', { name: 'Middle pinch' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Minor variants' }));
   Object.values(MINOR_MODE_NAMES).flat().forEach(assertMode);
   fireEvent.click(screen.getByRole('button', { name: 'Parallel' }));
   for (const name of Object.values(MINOR_MODE_NAMES).flat()) {
@@ -337,7 +337,7 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   selectPinchParent('Melodic Minor');
   expect(screen.getByRole('button', { name: /^Melodic Minor$/ })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 2, 3, 5, 7, 9, 11]);
-  fireEvent.click(screen.getByRole('button', { name: 'Ordinary pentatonic' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pentatonic' }));
   fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
   expectScale([0, 2, 3, 5, 7, 8, 10]);
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
@@ -432,7 +432,7 @@ it('places the A melodic sixth before the blue stack seventh without adding conn
 it.each(['harmonic-minor', 'melodic-minor'] as const)(
   'shows all seven notes in every %s heptatonic mode', (family) => {
     render(<Workbench initialKey="C" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Middle pinch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Minor variants' }));
 
     MINOR_MODE_NAMES[family].forEach((name, index) => {
       fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}$`) }));
@@ -448,7 +448,7 @@ it('enters harmonic minor from a major center and returns to the skeleton with O
   selectPinchParent('Harmonic Minor');
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
-  expect(screen.getByRole('button', { name: 'Middle pinch', pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Minor variants', pressed: true })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Melodic Minor', pressed: false })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
@@ -686,7 +686,7 @@ it.each([true, false])('matches every mode and its targets to the playing notes 
     click(mode);
     verifyLoopsAgainstBoards();
   }
-  click('Middle pinch');
+  click('Minor variants');
   expectScale([0, 3, 5, 7, 11], 6);
   expect(verifyLoopsAgainstBoards()[0]).toBe('F#m F#mMaj7 F#m F#mMaj7');
   const originalBoards = screen.getAllByTestId('box');
@@ -720,7 +720,7 @@ it.each([true, false])('matches every mode and its targets to the playing notes 
 it('switches sixths in one column and keeps number keys inside the chosen row', () => {
   render(<Workbench initialKey="A" />);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  click('Middle pinch');
+  click('Minor variants');
   click('Chord Progressions');
   click('Phrygian Dominant');
   expect(verifyLoopsAgainstBoards()[0]).toBe('C#7 D C#7 D');
@@ -745,7 +745,7 @@ it('restores manual pinch targets, matches both named fingerings, and clears ext
   const patterns = () => screen.getAllByTestId('box').map(box => box.dataset.pattern);
   try {
     const first = view();
-    click('Middle pinch');
+    click('Minor variants');
     click(/Add 2\/9 targets/);
     expectScale([0, 2, 3, 5, 7, 11], 6);
     verifyLoopsAgainstBoards();

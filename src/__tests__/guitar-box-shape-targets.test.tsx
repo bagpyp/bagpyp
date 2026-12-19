@@ -262,7 +262,7 @@ describe('pentatonic box arpeggio colors', () => {
     { parent: 'Melodic Minor', mode: 'Lydian Dominant', root: 9, chord: [9, 1, 4] },
   ])('switches $mode to the paired major tonic and back with Relative and Parallel', ({ parent, mode, root, chord }) => {
     renderMinorBoxes('E');
-    fireEvent.click(button('Middle pinch'));
+    fireEvent.click(button('Minor variants'));
     fireEvent.click(button(parent));
     fireEvent.click(button(mode));
     const original = boxPatterns();
@@ -294,7 +294,7 @@ describe('pentatonic box arpeggio colors', () => {
 
   it('uses the major third and altered fifth for the Altered mode', () => {
     renderMinorBoxes('A');
-    fireEvent.click(button('Middle pinch'));
+    fireEvent.click(button('Minor variants'));
     fireEvent.click(button('Altered'));
 
     fireEvent.click(button('Settings'));

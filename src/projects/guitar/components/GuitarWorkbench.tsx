@@ -148,7 +148,7 @@ export default function GuitarWorkbench({
   }, [requestWakeLock, releaseWakeLock]);
 
   return (
-    <div className="w-full min-h-screen bg-slate-950 overflow-x-clip">
+    <div className="w-full min-h-screen bg-slate-950 overflow-x-clip min-[2000px]:overflow-visible">
       <div className="sticky top-16 [.fullscreen-active_&]:top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800">
         <div className="max-w-[1760px] mx-auto px-4 py-3 xl:px-6">
           <div className="flex items-center justify-center gap-2 flex-wrap">

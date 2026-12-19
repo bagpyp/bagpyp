@@ -51,7 +51,10 @@ it('toggles the fixed positions into practice order and restores the original fi
   });
   expect(window.location.search).toContain('practice-ordering=1');
   fireEvent.click(screen.getByRole('button', { name: 'Hide box controls' }));
-  expect(toggle()).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Practice ordering/ })).toBeNull();
+  expect(boards()).toHaveLength(12);
+  fireEvent.click(screen.getByRole('button', { name: 'Show box controls' }));
+  expect(toggle()).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(toggle());
   expect(boards().map(board => board.dataset.pattern)).toEqual(originalPatterns);
   expect(window.location.search).toBe('?key=C&arpeggio-colors=1');

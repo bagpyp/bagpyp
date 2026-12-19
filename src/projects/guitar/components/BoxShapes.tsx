@@ -516,9 +516,15 @@ function ClassicBoxShapes({
       setHexatonicMode('off');
       return;
     }
-    handleTonalCenterChange(getHexatonicModeTonalCenter(modeId));
+    const nextCenter = getHexatonicModeTonalCenter(modeId);
+    if (rootFollowsMode) {
+      handleTonalCenterChange(nextCenter);
+    } else {
+      onSelectedMajorKeyChange(progressionRootKey);
+      setTonalCenterMode(nextCenter);
+    }
     setHexatonicMode(modeId);
-  }, [hexatonicMode, handleTonalCenterChange]);
+  }, [hexatonicMode, handleTonalCenterChange, rootFollowsMode, onSelectedMajorKeyChange, progressionRootKey]);
 
   const selectPinchMode = useCallback((family: PinchFamily, index: number) => {
     if (!selectedSkeletonMode) handleTonalCenterChange('minor');
@@ -871,7 +877,8 @@ function ClassicBoxShapes({
                     ))}
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    {rootFollowsMode ? 'Fixed shapes · changing modal tonic' : 'Fixed key pair · changing parent scale'}
+                    {rootFollowsMode ? 'Fixed shapes · changing modal tonic' : selectedSkeletonMode
+                      ? 'Fixed key pair · changing parent scale' : 'Fixed tonic · changing parent scale'}
                   </p>
                 </div>
               )}
@@ -1086,21 +1093,7 @@ function ClassicBoxShapes({
                 </div>
               </div>
             )}
-            </div>
-          </section>
-
-          <div className="relative mx-auto max-w-[1260px]">
-            {showProgressions && (
-              <div className="mb-4 min-[2000px]:absolute min-[2000px]:bottom-0 min-[2000px]:left-[calc(100%+12px)] min-[2000px]:top-0 min-[2000px]:mb-0 min-[2000px]:w-[340px]">
-              <ChordProgressionsPanel
-                selectionLabel={selectionLabel}
-                progressions={practiceProgressions}
-                onClose={() => setShowProgressions(false)}
-              />
-              </div>
-            )}
-            <div className="min-w-0">
-                {scaleFamily === 'pentatonic' && <div className="mb-5 flex flex-col items-center gap-2 text-center">
+                {scaleFamily === 'pentatonic' && <div className="mt-5 flex flex-col items-center gap-2 text-center">
                   <div className="flex flex-wrap items-center justify-center gap-3">
                   <button type="button" aria-pressed={practiceOrdering}
                     onClick={() => setPracticeOrdering(current => !current)}
@@ -1128,6 +1121,20 @@ function ClassicBoxShapes({
                     Each position stays fixed. Roots at the edge may have just one shape.
                   </p>}
                 </div>}
+            </div>
+          </section>
+
+          <div className="relative mx-auto max-w-[1260px]">
+            {showProgressions && (
+              <div className="mb-4 min-[2000px]:absolute min-[2000px]:bottom-0 min-[2000px]:left-[calc(100%+12px)] min-[2000px]:top-0 min-[2000px]:mb-0 min-[2000px]:w-[340px]">
+              <ChordProgressionsPanel
+                selectionLabel={selectionLabel}
+                progressions={practiceProgressions}
+                onClose={() => setShowProgressions(false)}
+              />
+              </div>
+            )}
+            <div className="min-w-0">
                 <div className={isPracticeOrdering
                   ? `relative gap-5 ${twoColumns ? 'columns-2' : 'columns-1'}`
                   : 'relative flex flex-col gap-1'}>

@@ -163,7 +163,7 @@ it.each([false, true])('selects diatonic modes with 0–7 without toggling them 
       expect(modeButton).toHaveAttribute('aria-keyshortcuts', key);
       const search = new URLSearchParams(window.location.search);
       expect(search.get('mode')).toBe(mode.toLowerCase());
-      expect(search.get('key')).toBe([1, 2, 5, 6].includes(index) ? 'A' : 'C');
+      expect(search.get('key')).toBe(rootFollowsMode && [1, 2, 5, 6].includes(index) ? 'A' : 'C');
       const boxes = screen.getAllByTestId('box').map(box => box.outerHTML);
 
       fireEvent.keyDown(document, { key });
@@ -687,14 +687,14 @@ it.each([true, false])('matches every mode and its targets to the playing notes 
     verifyLoopsAgainstBoards();
   }
   click('Minor variants');
-  expectScale([0, 3, 5, 7, 11], 6);
-  expect(verifyLoopsAgainstBoards()[0]).toBe('F#m F#mMaj7 F#m F#mMaj7');
+  expectScale([0, 3, 5, 7, 11], follows ? 6 : 9);
+  expect(verifyLoopsAgainstBoards()[0]).toBe(follows ? 'F#m F#mMaj7 F#m F#mMaj7' : 'Am AmMaj7 Am AmMaj7');
   const originalBoards = screen.getAllByTestId('box');
   const overlays = originalBoards.map(box => box.dataset.overlays);
   for (const family of ['harmonic-minor', 'melodic-minor'] as const) {
     for (const [index, name] of MINOR_MODE_NAMES[family].entries()) {
       click(name);
-      const mode = getMinorMode(family, 'F#', index, { rootFollowsMode: follows });
+      const mode = getMinorMode(family, follows ? 'F#' : 'A', index, { rootFollowsMode: follows });
       expectScale(mode.intervals, mode.rootPitchClass);
       const targets = screen.getAllByRole('button', { name: /^Add .* targets/ });
       expect(targets).toHaveLength(7);
@@ -773,6 +773,31 @@ it('restores manual pinch targets, matches both named fingerings, and clears ext
     click('Off');
     expectScale([0, 3, 5, 7, 11], 6);
     expect(window.location.search).not.toContain('pinch-targets');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+
+it('keeps A as the tonic and spells every ordinary mode in parallel', () => {
+  const url = '/projects/guitar/boxes/pentatonic?key=A&root-follows-mode=0';
+  window.history.replaceState(null, '', url);
+  try {
+    render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic" syncBoxUrl routeUrl={url} />);
+    const modes: [string, number[]][] = [
+      ['Ionian', [0, 2, 4, 5, 7, 9, 11]],
+      ['Dorian', [0, 2, 3, 5, 7, 9, 10]],
+      ['Phrygian', [0, 1, 3, 5, 7, 8, 10]],
+      ['Lydian', [0, 2, 4, 6, 7, 9, 11]],
+      ['Mixolydian', [0, 2, 4, 5, 7, 9, 10]],
+      ['Aeolian', [0, 2, 3, 5, 7, 8, 10]],
+      ['Locrian', [0, 1, 3, 5, 6, 8, 10]],
+    ];
+    for (const [name, intervals] of modes) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expectScale(intervals, 9);
+      expect(new URLSearchParams(window.location.search).get('key')).toBe('A');
+    }
   } finally {
     window.history.replaceState(null, '', '/');
   }

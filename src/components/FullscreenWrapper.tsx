@@ -72,8 +72,8 @@ const FullscreenWrapper = ({ children, className = "" }: FullscreenWrapperProps)
 	return (
 		<div
 			ref={containerRef}
-			className={`relative ${className} ${
-				isFullscreen ? "fullscreen-active fixed inset-0 z-50 bg-inherit overflow-y-auto overflow-x-clip overscroll-contain" : ""
+			className={`${className} ${
+				isFullscreen ? "fullscreen-active fixed inset-0 z-50 bg-inherit overflow-y-auto overflow-x-clip overscroll-contain" : "relative"
 			}`}
 		>
 			{children}

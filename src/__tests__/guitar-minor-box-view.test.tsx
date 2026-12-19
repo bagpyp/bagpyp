@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import BoxShapes from '@/components/BoxShapes';
 import GuitarWorkbench from '@/components/GuitarWorkbench';
 import { generateBoxShapePatterns, getDisplayOrderedBoxPatterns, getPitchClass, type BoxScaleFamily } from '@/lib/guitar/box-shapes';
-import { getChordPitchClassesFromSymbol, parseChordSequence } from '@/lib/guitar/looper-sync';
+import { getChordPitchClassesFromSymbol, parseChordSequence } from '@/lib/guitar/chord-symbols';
 import { getMinorMode, MINOR_MODE_NAMES } from '@/lib/guitar/minor-modes';
 import type { FretboardMarker, FretboardShapeOverlay } from '@/components/ScalePatternFretboard';
 
@@ -25,12 +25,11 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
     data-root={rootPitchClassOverride} data-labels={JSON.stringify(pitchClassLabels)}
     data-overlays={JSON.stringify(shapeOverlays)} data-others={JSON.stringify(otherPositionNotes)} />,
 }));
-jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/PracticeProgressionsPanel', () => ({
+jest.mock('@/components/ChordProgressionsPanel', () => ({
   __esModule: true,
-  default: ({ tonalKey, progressions, selectionLabel }: {
-    tonalKey: string; progressions: { chordNames: string }[]; selectionLabel: string;
-  }) => <div data-testid="progressions" data-tonic={tonalKey} data-selection={selectionLabel}
+  default: ({ progressions, selectionLabel }: {
+    progressions: { chordNames: string }[]; selectionLabel: string;
+  }) => <div data-testid="progressions" data-tonic={selectionLabel.split(' ')[0]} data-selection={selectionLabel}
     data-loops={JSON.stringify(progressions.map(loop => loop.chordNames))}>{progressions[0]?.chordNames}</div>,
 }));
 
@@ -312,7 +311,7 @@ it('collapses the whole box controls panel and restores the current selection', 
   fireEvent.click(screen.getByRole('button', { name: 'Dorian ♭2' }));
   fireEvent.click(screen.getByRole('button', { name: 'Hide box controls' }));
   expect(screen.queryByRole('button', { name: 'Dorian ♭2' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Progressions' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Chord Progressions' })).toBeNull();
   expect(screen.getAllByTestId('box')).toHaveLength(5);
   fireEvent.click(screen.getByRole('button', { name: 'Show box controls' }));
   expect(screen.getByRole('button', { name: 'Dorian ♭2' })).toHaveAttribute('aria-pressed', 'true');
@@ -554,7 +553,7 @@ it.each([
   render(<Workbench initialKey="G" />);
   fireEvent.click(screen.getByRole('button', { name: 'Parallel' }));
   selectPinchParent(button);
-  fireEvent.click(screen.getByRole('button', { name: 'Progressions' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Chord Progressions' }));
   MINOR_MODE_NAMES[family].forEach((name, index) => {
     fireEvent.click(screen.getByRole('button', { name }));
     const root = roots[index];
@@ -682,7 +681,7 @@ it.each([true, false])('matches every mode and its targets to the playing notes 
   if (!follows) {
     click('Parallel');
   }
-  click('Progressions');
+  click('Chord Progressions');
   for (const mode of ['Off', 'Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian']) {
     click(mode);
     verifyLoopsAgainstBoards();
@@ -722,7 +721,7 @@ it('switches sixths in one column and keeps number keys inside the chosen row', 
   render(<Workbench initialKey="A" />);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   click('Middle pinch');
-  click('Progressions');
+  click('Chord Progressions');
   click('Phrygian Dominant');
   expect(verifyLoopsAgainstBoards()[0]).toBe('C#7 D C#7 D');
   click('Melodic at the same degree');

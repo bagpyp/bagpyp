@@ -47,10 +47,9 @@ This file documents where the sidebar progression templates came from and how th
 - Accidental spelling preference:
   - flat keys and flat Roman degrees use flat spellings (`Bb`, `Eb`, etc.).
 
-## UI Placement
+## Chord Progressions
 
-- Sidebar component:
-  - `src/projects/guitar/components/PracticeProgressionsPanel.tsx`
-- Workbench layout integration:
-  - `src/projects/guitar/components/BoxShapes.tsx`
-
+Both Box Shapes views use `components/ChordProgressionsPanel.tsx`. Each expanded
+progression uses the same 4×4 selector as Triads, starting on the three bass
+strings nearest the nut. Chord spelling lives in `lib/chord-symbols.ts` and
+regional fingerings in `lib/progression-voicings.ts`.

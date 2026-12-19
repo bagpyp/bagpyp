@@ -376,6 +376,14 @@ export function generateChordData(key: NoteName, chordType: ChordType): ChordDat
   return null;
 }
 
+/** The 4×4 selector counts down from high E. Chord data counts up from low E. */
+export function getVoicingAtPosition(
+  root: NoteName, chordType: ChordType, stringGroup: number, position: number
+): TriadVoicing | null {
+  const group = generateChordData(root, chordType)?.stringGroups[3 - stringGroup];
+  return group?.voicings.find(v => v.position === position) ?? group?.voicings[position] ?? null;
+}
+
 /**
  * Get all keys that support a given chord type
  * @param chordType The chord type to check

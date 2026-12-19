@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import ChordProgressionsPanel from './ChordProgressionsPanel';
+import { getProgressionsForNotes } from '../lib/progression-recommendations';
 import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import ScalePatternFretboard, { type FretboardMarker } from './ScalePatternFretboard';
 import { getMajorKeyOptions, getNoteName, getPitchClass, normalizeMajorKeyName, type CagedForm } from '../lib/box-shapes';
@@ -61,7 +63,7 @@ function initialPractice(search: string, key: string) {
     previous: null as { choice: SkeletonChoice; key: string } | null,
     labels: settings.labels, shapes: settings.shapes, halos: settings.halos,
     positions: settings.positionLabels, others: settings.otherPositions,
-    arpeggio: settings.arpeggioColors, twoColumns: settings.twoColumns,
+    progressions: settings.progressions, arpeggio: settings.arpeggioColors, twoColumns: settings.twoColumns,
   };
 }
 
@@ -85,6 +87,7 @@ function practiceSearch(key: string, practice: Practice) {
   if (!practice.halos) params.set('halos', '0');
   if (!practice.positions) params.set('position-labels', '0');
   if (practice.others) params.set('other-positions', '1');
+  if (practice.progressions) params.set('panels', 'progressions');
   if (practice.arpeggio) params.set('arpeggio-colors', '1');
   if (practice.twoColumns) params.set('practice-columns', '2');
   return params.toString();
@@ -382,6 +385,8 @@ export default function ModalBoxes({
               <button type="button" className={buttonClass()} aria-expanded={settingsOpen}
                 onClick={() => setSettingsOpen(open => !open)}>Display</button>
             </div>
+            <button type="button" className={buttonClass(practice.progressions)} aria-pressed={practice.progressions}
+              onClick={() => update({ progressions: !practice.progressions })}>Chord Progressions</button>
             <button type="button" className={buttonClass()} aria-expanded={controlsOpen}
               onClick={() => { setControlsOpen(open => !open); setSettingsOpen(false); }}>
               {controlsOpen ? 'Hide controls' : 'Show controls'}
@@ -443,7 +448,7 @@ export default function ModalBoxes({
           </section>
         </div>
 
-        <section aria-label="Practice controls" className={`sticky top-[133px] z-20 -mx-2 border-y border-slate-700 bg-slate-900/95 px-2 py-2 backdrop-blur [.fullscreen-active_&]:top-[69px] ${controlsOpen ? '' : 'hidden'}`}>
+        <section aria-label="Practice controls" className={`${practice.progressions ? '' : 'sticky'} top-[133px] z-20 -mx-2 border-y border-slate-700 bg-slate-900/95 px-2 py-2 backdrop-blur [.fullscreen-active_&]:top-[69px] ${controlsOpen ? '' : 'hidden'}`}>
           <div className="mx-auto max-w-[1260px]">
             <div className="flex flex-wrap items-center justify-between gap-2 lg:grid lg:grid-cols-[1fr_auto_1fr]">
               <div className="relative rounded-md focus-within:ring-2 focus-within:ring-sky-300 lg:w-56" aria-live="polite">
@@ -506,7 +511,17 @@ export default function ModalBoxes({
             </div>
           </div>
         </section>
-        <ModalBoards reference={reference} tonic={tonic} practice={practice} />
+        <div className={practice.progressions ? 'mt-3 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : undefined}>
+          {practice.progressions && (
+            <ChordProgressionsPanel
+              selectionLabel={layer === 'full' ? modeName : `${modeName} · ${degrees.map(d => displayNote(notes[d])).join(' ')}`}
+              progressions={getProgressionsForNotes(tonic, degrees.map(d => mode.intervals[d]),
+                moving.filter(d => degrees.includes(d)).map(d => mode.intervals[d]))}
+              onClose={() => update({ progressions: false })}
+            />
+          )}
+          <ModalBoards reference={reference} tonic={tonic} practice={practice} />
+        </div>
       </div>
     </div>
   );

@@ -19,22 +19,17 @@ import ScalePatternFretboard, {
   type FretboardOtherPositionNote,
 } from './ScalePatternFretboard';
 import CircleOfFifthsSelector from './CircleOfFifthsSelector';
-import ChordCheatSheetPanel from './ChordCheatSheetPanel';
-import PracticeProgressionsPanel from './PracticeProgressionsPanel';
+import ChordProgressionsPanel from './ChordProgressionsPanel';
 import ModalBoxes from './ModalBoxes';
 import MiddlePinchModes from './MiddlePinchModes';
 import modeButtonStyles from './ModeButtons.module.css';
-import { getChordPitchClassesFromSymbol } from '../lib/looper-sync';
 import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getPracticeBoxSequence } from '../lib/practice-ordering';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
 import { MAJOR_MODE_DEFINITIONS } from '../lib/major-scale-runs';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
-import {
-  getChordCheatSheetData,
-  getPracticeProgressions,
-} from '../lib/progression-recommendations';
+import { getPracticeProgressions } from '../lib/progression-recommendations';
 import {
   DEFAULT_SINGLE_TARGET_TONE_STATE,
   HEXATONIC_MODE_OPTIONS,
@@ -68,9 +63,6 @@ const CHROMATIC_DEGREE_LABELS = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6'
 
 const SEGMENT_WRAPPER_CLASS = 'inline-flex flex-wrap justify-center rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10';
 const SEGMENT_BUTTON_BASE_CLASS = 'min-h-[44px] rounded-md px-4 py-2 text-sm font-medium transition-colors focus:outline-none';
-type BoxPanel = 'progressions' | 'chordNotes';
-type BoxPanelVisibility = Record<BoxPanel, boolean>;
-const DEFAULT_PANEL_VISIBILITY: BoxPanelVisibility = { progressions: false, chordNotes: false };
 type HeptatonicSelection = HexatonicModeId | 'harmonic-minor' | 'melodic-minor';
 type PinchFamily = keyof typeof MINOR_MODE_NAMES;
 const getPitchClassAtPosition = (stringIndex: number, fret: number) =>
@@ -186,20 +178,7 @@ function ClassicBoxShapes({
   const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
   const [practiceOrdering, setPracticeOrdering] = useState(initialUrl.practiceOrdering ?? false);
   const [twoColumns, setTwoColumns] = useState(initialUrl.twoColumns ?? false);
-  const [panelVisibility, setPanelVisibility] = useState<Partial<Record<BoxScaleFamily, BoxPanelVisibility>>>(() => ({
-    [scaleFamily]: { progressions: initialUrl.progressions ?? false, chordNotes: initialUrl.chordNotes ?? false },
-  }));
-  const { progressions: showPracticePanel, chordNotes: showCheatSheetPanel } =
-    panelVisibility[scaleFamily] ?? DEFAULT_PANEL_VISIBILITY;
-  const setPanelVisible = (panel: BoxPanel, visible: boolean) => {
-    setPanelVisibility((current) => ({
-      ...current,
-      [scaleFamily]: { ...(current[scaleFamily] ?? DEFAULT_PANEL_VISIBILITY), [panel]: visible },
-    }));
-  };
-  const [activeChordPitchClasses, setActiveChordPitchClasses] = useState<number[] | null>(null);
-  const [activeChordSymbol, setActiveChordSymbol] = useState<string | null>(null);
-  const [hideNonScaleChordTones, setHideNonScaleChordTones] = useState(false);
+  const [showProgressions, setShowProgressions] = useState(initialUrl.progressions ?? false);
   const [showNotesFromOtherPositions, setShowNotesFromOtherPositions] = useState(initialUrl.otherPositions ?? false);
   const [pinchTargets, setPinchTargets] = useState<number[]>(initialUrl.pinchTargets ?? []);
   const [singleTargetToneState, setSingleTargetToneState] = useState(() => ({
@@ -218,8 +197,7 @@ function ClassicBoxShapes({
       parent,
       mode,
       skeletonOnly: isMinorScaleFamily(scaleFamily) && !showStandaloneMinorTargets,
-      progressions: showPracticePanel,
-      chordNotes: showCheatSheetPanel,
+      progressions: showProgressions,
       arpeggioColors: arpeggioColorsOnly,
       practiceOrdering,
       twoColumns,
@@ -238,21 +216,10 @@ function ClassicBoxShapes({
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
     showMinorTargets, showStandaloneMinorTargets, scaleFamily,
-    showPracticePanel, showCheatSheetPanel, arpeggioColorsOnly, practiceOrdering, twoColumns,
+    showProgressions, arpeggioColorsOnly, practiceOrdering, twoColumns,
     singleTargetToneState, pinchTargets, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
-  const controlsPanelRef = useRef<HTMLElement | null>(null);
-  const stackedPanelsRef = useRef<HTMLDivElement | null>(null);
-  const fretboardsContainerRef = useRef<HTMLDivElement | null>(null);
   const circleSelectorRef = useRef<HTMLDivElement | null>(null);
-  const [floatingPanelPositions, setFloatingPanelPositions] = useState<{
-    leftPanelTop: number;
-    rightPanelTop: number;
-    leftPanelLeft: number | null;
-    rightPanelLeft: number | null;
-    viewportHeight: number;
-  } | null>(null);
-
   const scaleFamilyOptions = useMemo(
     () => getBoxScaleFamilyOptions().filter((option) => option.value === 'major' || option.value === 'pentatonic'),
     []
@@ -378,14 +345,6 @@ function ClassicBoxShapes({
     ? practiceSteps.map(step => ({ shape: step.shape, step }))
     : displayPatterns.map(shape => ({ shape, step: null }));
 
-  const activeChordRootPitchClass = useMemo(
-    () => getChordPitchClassesFromSymbol(activeChordSymbol)[0] ?? null,
-    [activeChordSymbol]
-  );
-  const rootHaloPitchClass = fretboardMode
-    ? displayRootPitchClass
-    : activeChordRootPitchClass ?? displayRootPitchClass;
-
   const minorNoteLabels = useMemo(() => {
     if (!minorDefinition) return undefined;
     const notes = spellMinorScaleNotes(effectiveScaleKey, minorDefinition.intervals);
@@ -477,22 +436,6 @@ function ClassicBoxShapes({
     progressionRootKey, visibleTargetTones, skeletonPitches, fretboardMode, displayRootPitchClass,
     showMinorTargets, minorDefinition, minorModeIndex, minorMode]);
 
-  const chordCheatSheetData = useMemo(
-    () => getChordCheatSheetData(practiceProgressions),
-    [practiceProgressions]
-  );
-
-  const cheatSheetRootPitchClasses = useMemo(
-    () => [displayRootPitchClass],
-    [displayRootPitchClass]
-  );
-
-  const cheatSheetAuraPitchClasses = useMemo(() => {
-    const unique = new Set<number>();
-    visibleTargetTones.forEach((tone) => unique.add(tone.pitchClass));
-    return [...unique];
-  }, [visibleTargetTones]);
-
   const otherPositionNotesByPatternId = useMemo(() => {
     const byPatternId = new Map<string, FretboardOtherPositionNote[]>();
     if (!showNotesFromOtherPositions) {
@@ -532,14 +475,6 @@ function ClassicBoxShapes({
 
     return byPatternId;
   }, [displayPatterns, showNotesFromOtherPositions]);
-
-  const shouldShowPracticePanels = showPracticePanel || showCheatSheetPanel;
-  const shouldFloatCheatSheet =
-    showCheatSheetPanel && floatingPanelPositions !== null && floatingPanelPositions.leftPanelLeft !== null;
-  const shouldFloatProgressions =
-    showPracticePanel && floatingPanelPositions !== null && floatingPanelPositions.rightPanelLeft !== null;
-  const shouldStackCheatSheet = showCheatSheetPanel && !shouldFloatCheatSheet;
-  const shouldStackProgressions = showPracticePanel && !shouldFloatProgressions;
 
   const handleTonalCenterChange = useCallback((nextMode: TonalCenterMode) => {
     if (nextMode === tonalCenterMode) {
@@ -678,65 +613,6 @@ function ClassicBoxShapes({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [selectKey, selectPinchMode, selectedSkeletonMode, scaleFamily, isMinorFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection, handleTonalCenterChange]);
-
-  useEffect(() => {
-    if (!shouldShowPracticePanels) {
-      setFloatingPanelPositions(null);
-      return;
-    }
-
-    const updateFloatingPositions = () => {
-      const container = fretboardsContainerRef.current;
-      if (!container || window.innerWidth < 1200) {
-        setFloatingPanelPositions(null);
-        return;
-      }
-
-      const controlsRect = controlsPanelRef.current?.getBoundingClientRect() ?? null;
-      const rect = container.getBoundingClientRect();
-      const leftPanelWidth = 260;
-      const rightPanelWidth = 300;
-      const gap = 12;
-      const margin = 12;
-      const headerClearanceOffset = 50;
-      const leftCandidate = rect.left - leftPanelWidth - gap;
-      const rightCandidate = rect.right + gap;
-      const leftFits = leftCandidate >= margin;
-      const rightFits = rightCandidate + rightPanelWidth <= window.innerWidth - margin;
-
-      if (!leftFits && !rightFits) {
-        setFloatingPanelPositions(null);
-        return;
-      }
-
-      const alignedPanelTop = Math.max(margin, controlsRect?.top ?? rect.top) + headerClearanceOffset;
-
-      setFloatingPanelPositions({
-        leftPanelTop: alignedPanelTop,
-        rightPanelTop: alignedPanelTop,
-        leftPanelLeft: leftFits ? leftCandidate : null,
-        rightPanelLeft: rightFits ? rightCandidate : null,
-        viewportHeight: window.innerHeight,
-      });
-    };
-
-    updateFloatingPositions();
-    window.addEventListener('resize', updateFloatingPositions);
-    window.addEventListener('scroll', updateFloatingPositions, true);
-    return () => {
-      window.removeEventListener('resize', updateFloatingPositions);
-      window.removeEventListener('scroll', updateFloatingPositions, true);
-    };
-  }, [
-    shouldShowPracticePanels,
-    showPracticePanel,
-    showCheatSheetPanel,
-    scaleFamily,
-    tonalCenterMode,
-    hexatonicMode,
-    displayPatterns.length,
-    showBoxControls,
-  ]);
 
   const title = `${selectedSkeletonMode ? selectionLabel : tonalCenterKey + ' ' + scaleName} - 5 Box Shapes`;
 
@@ -913,7 +789,6 @@ function ClassicBoxShapes({
           </div>
 
           <section
-            ref={controlsPanelRef}
             className={`relative mx-auto w-full max-w-[1320px] rounded-xl bg-slate-900/45 shadow-lg ring-1 ring-white/10 backdrop-blur-sm ${showBoxControls ? 'p-4 pt-10' : 'h-10'}`}
           >
             <button
@@ -1023,32 +898,19 @@ function ClassicBoxShapes({
 
               <div className="flex flex-col items-center text-center">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Panels
+                  Chords
                 </p>
                 <div className={SEGMENT_WRAPPER_CLASS}>
                   <button
                     type="button"
-                    aria-pressed={showPracticePanel}
-                    onClick={() => setPanelVisible('progressions', !showPracticePanel)}
-                    className={getSegmentButtonClass(showPracticePanel)}
+                    aria-pressed={showProgressions}
+                    onClick={() => setShowProgressions(current => !current)}
+                    className={getSegmentButtonClass(showProgressions)}
                   >
-                    Progressions
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={showCheatSheetPanel}
-                    onClick={() => setPanelVisible('chordNotes', !showCheatSheetPanel)}
-                    className={getSegmentButtonClass(showCheatSheetPanel)}
-                  >
-                    Chord Notes
+                    Chord Progressions
                   </button>
                 </div>
-                {shouldStackProgressions || shouldStackCheatSheet ? (
-                  <button type="button" className="mt-1 text-xs text-sky-300 hover:underline"
-                    onClick={() => stackedPanelsRef.current?.scrollIntoView({ block: 'start' })}>
-                    Jump to {shouldStackProgressions && shouldStackCheatSheet ? 'panels' : shouldStackProgressions ? 'progressions' : 'chord notes'} ↓
-                  </button>
-                ) : <p className="mt-1 text-xs text-slate-400">Chords follow the notes on the boards.</p>}
+                <p className="mt-1 text-xs text-slate-400">Chords follow the notes on the boards.</p>
               </div>
             </div>
 
@@ -1227,7 +1089,15 @@ function ClassicBoxShapes({
             </div>
           </section>
 
-          <div>
+          <div className={showProgressions ? 'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : undefined}>
+            {showProgressions && (
+              <ChordProgressionsPanel
+                selectionLabel={selectionLabel}
+                progressions={practiceProgressions}
+                onClose={() => setShowProgressions(false)}
+              />
+            )}
+            <div className="min-w-0">
                 {scaleFamily === 'pentatonic' && <div className="mb-5 flex flex-col items-center gap-2 text-center">
                   <div className="flex flex-wrap items-center justify-center gap-3">
                   <button type="button" aria-pressed={practiceOrdering}
@@ -1256,7 +1126,7 @@ function ClassicBoxShapes({
                     Each position stays fixed. Roots at the edge may have just one shape.
                   </p>}
                 </div>}
-                <div ref={fretboardsContainerRef} className={isPracticeOrdering
+                <div className={isPracticeOrdering
                   ? `relative gap-5 ${twoColumns ? 'columns-2' : 'columns-1'}`
                   : 'relative flex flex-col gap-1'}>
                 {fretboardEntries.map(({ shape: shapeData, step }, stepIndex) => {
@@ -1264,16 +1134,6 @@ function ClassicBoxShapes({
                 const markers: FretboardMarker[] = [];
                 if (step) markers.push({ positions: [[step.stringIndex, step.rootFret]],
                   stroke: '#7dd3fc', strokeWidth: 3, ringOffset: 9 });
-                const ghostNotes: {
-                  stringIdx: number;
-                  fret: number;
-                  preferFlatName?: boolean;
-                  vibePalette?: {
-                    outer: string;
-                    mid: string;
-                    inner: string;
-                  };
-                }[] = [];
                 const focusedShapeOverlays = (activeScaleFamily === 'pentatonic' || isMinorFamily) && showRectangleAndStack
                   ? buildBoxOverlays(shapeData, patternMajorKey)
                   : [];
@@ -1296,14 +1156,6 @@ function ClassicBoxShapes({
                   ...faintOtherShapeOverlays,
                   ...focusedShapeOverlays,
                 ];
-                const temporaryNonScaleToneStyleByPitchClass = new Map<
-                  number,
-                  {
-                    preferFlatName: boolean;
-                    vibePalette: { outer: string; mid: string; inner: string };
-                  }
-                >();
-
                 if (shapeData.skeleton) {
                   visibleTargetTones.forEach((tone) => {
                     const positions: [number, number][] = [];
@@ -1438,172 +1290,11 @@ function ClassicBoxShapes({
                 const rootPositionsForRender: [number, number][] = [];
                 patternForRender.forEach((stringFrets, stringIndex) => {
                   stringFrets.forEach((fret) => {
-                    if (getPitchClassAtPosition(stringIndex, fret) === rootHaloPitchClass) {
+                    if (getPitchClassAtPosition(stringIndex, fret) === displayRootPitchClass) {
                       rootPositionsForRender.push([stringIndex, fret]);
                     }
                   });
                 });
-                if (
-                  activeChordPitchClasses
-                  && activeChordPitchClasses.length > 0
-                  && !hideNonScaleChordTones
-                ) {
-                  const visiblePitchClasses = new Set<number>();
-                  patternForRender.forEach((stringFrets, stringIndex) => {
-                    stringFrets.forEach((fret) => {
-                      visiblePitchClasses.add(getPitchClassAtPosition(stringIndex, fret));
-                    });
-                  });
-
-                  const missingPitchClasses = [...new Set(activeChordPitchClasses)]
-                    .map((pitchClass) => ((pitchClass % 12) + 12) % 12)
-                    .filter((pitchClass) => !visiblePitchClasses.has(pitchClass));
-
-                  missingPitchClasses.forEach((pitchClass) => {
-                    const fromVisibleTarget = visibleTargetToneByPitchClass.get(pitchClass);
-                    if (fromVisibleTarget) {
-                      temporaryNonScaleToneStyleByPitchClass.set(pitchClass, {
-                        preferFlatName: fromVisibleTarget.preferFlatName,
-                        vibePalette: fromVisibleTarget.palette,
-                      });
-                      return;
-                    }
-
-                    const configForInterval = singleTargetToneOptions.find(
-                      (option) => option.pitchClass === pitchClass
-                    )?.config;
-
-                    if (configForInterval) {
-                      temporaryNonScaleToneStyleByPitchClass.set(pitchClass, {
-                        preferFlatName: configForInterval.preferFlatName,
-                        vibePalette: configForInterval.palette,
-                      });
-                    }
-                  });
-
-                  if (missingPitchClasses.length > 0) {
-                    const minFret = Math.max(0, shapeData.windowStart);
-                    const maxFret = Math.min(BOX_FRET_COUNT, shapeData.windowEnd);
-                    const centerFret = (minFret + maxFret) / 2;
-
-                    const getCandidates = (pitchClass: number, fretStart: number, fretEnd: number) => {
-                      const candidates: { stringIdx: number; fret: number; score: number }[] = [];
-                      for (let stringIdx = 0; stringIdx < 6; stringIdx++) {
-                        for (let fret = fretStart; fret <= fretEnd; fret++) {
-                          if (getPitchClassAtPosition(stringIdx, fret) !== pitchClass) {
-                            continue;
-                          }
-                          const score = Math.abs(fret - centerFret) + Math.abs(stringIdx - 2.5) * 0.35;
-                          candidates.push({ stringIdx, fret, score });
-                        }
-                      }
-
-                      return candidates.sort((a, b) => {
-                        if (a.score !== b.score) {
-                          return a.score - b.score;
-                        }
-                        if (a.fret !== b.fret) {
-                          return a.fret - b.fret;
-                        }
-                        return a.stringIdx - b.stringIdx;
-                      });
-                    };
-
-                    missingPitchClasses.forEach((pitchClass) => {
-                      const temporaryToneStyle = temporaryNonScaleToneStyleByPitchClass.get(pitchClass);
-                      const inWindowCandidates = getCandidates(pitchClass, minFret, maxFret);
-                      const pickedCandidates = inWindowCandidates.length > 0
-                        ? inWindowCandidates.slice(0, 2)
-                        : getCandidates(pitchClass, 0, BOX_FRET_COUNT).slice(0, 2);
-
-                      pickedCandidates.forEach(({ stringIdx, fret }) => {
-                        const key = `${stringIdx}:${fret}`;
-                        if (!ghostNotes.some((note) => `${note.stringIdx}:${note.fret}` === key)) {
-                          ghostNotes.push({
-                            stringIdx,
-                            fret,
-                            preferFlatName: temporaryToneStyle?.preferFlatName,
-                            vibePalette: temporaryToneStyle?.vibePalette,
-                          });
-                        }
-                      });
-                    });
-                  }
-                }
-
-                const otherPositionNotesForRender = (otherPositionNotesByPatternId.get(shapeData.id) ?? [])
-                  .map((note) => ({ ...note }));
-                let ghostNotesForRender = ghostNotes;
-
-                if (showNotesFromOtherPositions && temporaryNonScaleToneStyleByPitchClass.size > 0) {
-                  const otherPositionKeys = new Set(
-                    otherPositionNotesForRender.map((note) => `${note.stringIdx}:${note.fret}`)
-                  );
-
-                  // Promote matching "other-position" notes to temporary non-scale markers.
-                  otherPositionNotesForRender.forEach((note) => {
-                    const pitchClass = getPitchClassAtPosition(note.stringIdx, note.fret);
-                    const temporaryToneStyle = temporaryNonScaleToneStyleByPitchClass.get(pitchClass);
-                    if (!temporaryToneStyle) {
-                      return;
-                    }
-                    note.isTemporaryNonScale = true;
-                    note.preferFlatName = note.preferFlatName || temporaryToneStyle.preferFlatName;
-                    note.vibePalette = temporaryToneStyle.vibePalette;
-                  });
-
-                  // Also project those temporary tones across the *other* box windows so they appear
-                  // across the neck with the non-focused-position layer.
-                  displayPatterns
-                    .filter((otherShape) => otherShape.id !== shapeData.id)
-                    .forEach((otherShape) => {
-                      const minFret = Math.max(0, otherShape.windowStart);
-                      const maxFret = Math.min(BOX_FRET_COUNT, otherShape.windowEnd);
-                      temporaryNonScaleToneStyleByPitchClass.forEach((temporaryToneStyle, pitchClass) => {
-                        for (let stringIdx = 0; stringIdx < 6; stringIdx++) {
-                          for (let fret = minFret; fret <= maxFret; fret++) {
-                            if (getPitchClassAtPosition(stringIdx, fret) !== pitchClass) {
-                              continue;
-                            }
-                            const key = `${stringIdx}:${fret}`;
-                            if (otherPositionKeys.has(key)) {
-                              continue;
-                            }
-                            otherPositionKeys.add(key);
-                            otherPositionNotesForRender.push({
-                              stringIdx,
-                              fret,
-                              preferFlatName: temporaryToneStyle.preferFlatName,
-                              isTemporaryNonScale: true,
-                              vibePalette: temporaryToneStyle.vibePalette,
-                            });
-                          }
-                        }
-                      });
-                    });
-                }
-
-                if (showNotesFromOtherPositions && ghostNotes.length > 0) {
-                  const otherPositionKeys = new Set(
-                    otherPositionNotesForRender.map((note) => `${note.stringIdx}:${note.fret}`)
-                  );
-                  ghostNotes.forEach((note) => {
-                    const key = `${note.stringIdx}:${note.fret}`;
-                    if (otherPositionKeys.has(key)) {
-                      return;
-                    }
-                    otherPositionKeys.add(key);
-                    otherPositionNotesForRender.push({
-                      stringIdx: note.stringIdx,
-                      fret: note.fret,
-                      preferFlatName: note.preferFlatName,
-                      isTemporaryNonScale: true,
-                      vibePalette: note.vibePalette,
-                    });
-                  });
-                  ghostNotesForRender = [];
-                }
-
                 return (
                   <div key={step?.id ?? shapeData.shapeNumber} className={step ? 'mb-4 break-inside-avoid rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
                   {step && <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-slate-300">
@@ -1617,14 +1308,12 @@ function ClassicBoxShapes({
                     selectedKey={effectiveScaleKey}
                     pattern={patternForRender}
                     rootPositions={rootPositionsForRender}
-                    rootPitchClassOverride={rootHaloPitchClass}
-                    otherPositionNotes={otherPositionNotesForRender}
-                    ghostNotes={ghostNotesForRender}
+                    rootPitchClassOverride={displayRootPitchClass}
+                    otherPositionNotes={otherPositionNotesByPatternId.get(shapeData.id)}
                     markers={markers}
                     shapeOverlays={shapeOverlaysForRender}
                     pitchClassLabels={pitchClassLabels}
                     showRootHalos={showRootHalos}
-                    activeChordPitchClasses={activeChordPitchClasses ?? undefined}
                     colorPitchClassesOnly={scaleFamily === 'pentatonic' && arpeggioColorsOnly ? arpeggioPitchClasses : undefined}
                     numFrets={BOX_FRET_COUNT}
                     titlePlacement="left"
@@ -1634,82 +1323,7 @@ function ClassicBoxShapes({
                 );
                 })}
               </div>
-
-            {shouldShowPracticePanels && shouldFloatCheatSheet && floatingPanelPositions && (
-              <div
-                className="fixed z-40"
-                style={{
-                  top: `${floatingPanelPositions.leftPanelTop}px`,
-                  left: `${floatingPanelPositions.leftPanelLeft}px`,
-                  width: '260px',
-                }}
-              >
-                <ChordCheatSheetPanel
-                  data={chordCheatSheetData}
-                  rootPitchClasses={cheatSheetRootPitchClasses}
-                  auraPitchClasses={cheatSheetAuraPitchClasses}
-                  activeChordPitchClasses={activeChordPitchClasses ?? undefined}
-                  activeChordSymbol={activeChordSymbol ?? undefined}
-                  onClose={() => setPanelVisible('chordNotes', false)}
-                />
-              </div>
-            )}
-
-            {shouldShowPracticePanels && shouldFloatProgressions && floatingPanelPositions && (
-              <div
-                className="fixed z-40"
-                style={{
-                  top: `${floatingPanelPositions.rightPanelTop}px`,
-                  left: `${floatingPanelPositions.rightPanelLeft}px`,
-                  width: '300px',
-                }}
-              >
-                <PracticeProgressionsPanel
-                  tonalCenterMode={progressionTonalCenter}
-                  tonalKey={progressionRootKey}
-                  majorCenterKey={progressionMajorKey}
-                  minorCenterKey={progressionMinorKey}
-                  scaleFamilyLabel={scaleFamilyLabel}
-                  selectionLabel={selectionLabel}
-                  progressions={practiceProgressions}
-                  panelHeightPx={floatingPanelPositions.viewportHeight - floatingPanelPositions.rightPanelTop - 12}
-                  onActiveChordPitchClassesChange={setActiveChordPitchClasses}
-                  onActiveChordSymbolChange={setActiveChordSymbol}
-                  onHideNonScaleChordTonesChange={setHideNonScaleChordTones}
-                  onClose={() => setPanelVisible('progressions', false)}
-                />
-              </div>
-            )}
-
-            {shouldShowPracticePanels && (shouldStackCheatSheet || shouldStackProgressions) && (
-              <div ref={stackedPanelsRef} className="mx-auto mt-4 flex max-w-6xl scroll-mt-36 flex-col items-start justify-center gap-3 lg:flex-row">
-                {shouldStackCheatSheet && (
-                  <ChordCheatSheetPanel
-                    data={chordCheatSheetData}
-                    rootPitchClasses={cheatSheetRootPitchClasses}
-                    auraPitchClasses={cheatSheetAuraPitchClasses}
-                    activeChordPitchClasses={activeChordPitchClasses ?? undefined}
-                    activeChordSymbol={activeChordSymbol ?? undefined}
-                    onClose={() => setPanelVisible('chordNotes', false)}
-                  />
-                )}
-                {shouldStackProgressions && (
-                  <PracticeProgressionsPanel
-                    tonalCenterMode={progressionTonalCenter}
-                    tonalKey={progressionRootKey}
-                    majorCenterKey={progressionMajorKey}
-                    minorCenterKey={progressionMinorKey}
-                    scaleFamilyLabel={scaleFamilyLabel}
-                    selectionLabel={selectionLabel}
-                    progressions={practiceProgressions}
-                    onActiveChordPitchClassesChange={setActiveChordPitchClasses}
-                    onActiveChordSymbolChange={setActiveChordSymbol}
-                    onHideNonScaleChordTonesChange={setHideNonScaleChordTones}
-                    onClose={() => setPanelVisible('progressions', false)}
-                  />
-                )}
-              </div>
-            )}
+            </div>
           </div>
         </div>
       </div>

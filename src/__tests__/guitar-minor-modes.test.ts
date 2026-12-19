@@ -1,7 +1,8 @@
 import { getPitchClass, getRelativeMajorKeyFromMinor } from '@/lib/guitar/box-shapes';
 import { getMinorMode } from '@/lib/guitar/minor-modes';
 import { getMinorScaleDefinition } from '@/lib/guitar/minor-scales';
-import { getChordCheatSheetData, getPracticeProgressions } from '@/lib/guitar/progression-recommendations';
+import { chordNotesFromSymbol, parseChordSequence } from '@/lib/guitar/chord-symbols';
+import { getPracticeProgressions } from '@/lib/guitar/progression-recommendations';
 
 const keys = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const families = ['harmonic-minor', 'melodic-minor'] as const;
@@ -57,7 +58,7 @@ it('builds mode-specific progressions using chords from the selected parent scal
         visibleTargetIntervals: [],
       });
       expect(progressions).toHaveLength(2);
-      getChordCheatSheetData(progressions).uniqueNotes.forEach((note) => {
+      progressions.flatMap(p => parseChordSequence(p.chordNames)).flatMap(chordNotesFromSymbol).forEach((note) => {
         expect(parent.has(getPitchClass(note))).toBe(true);
       });
     }

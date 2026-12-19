@@ -1,7 +1,7 @@
 import type { BoxScaleFamily } from './box-shapes';
 import { getRomanNumeralLabelFromSemitones, type HexatonicModeId, type TonalCenterMode } from './target-tones';
 import { getPitchClass } from './box-shapes';
-import { getChordPitchClassesFromSymbol, normalizeChordSymbol, parseChordSequence } from './looper-sync';
+import { chordNotesFromSymbol, getChordPitchClassesFromSymbol, parseChordSequence, spellDegree } from './chord-symbols';
 import { MAJOR_MODE_DEFINITIONS } from './major-scale-runs';
 import { getMinorScaleDefinition, isMinorScaleFamily, type MinorScaleFamily } from './minor-scales';
 import { SHAPE_LOOPS } from './progression-recipes';
@@ -56,20 +56,7 @@ export interface PracticeProgression {
   whyItFits: string;
 }
 
-export interface ChordCheatSheetEntry {
-  chordSymbol: string;
-  notes: string[];
-}
-
-export interface ChordCheatSheetData {
-  entries: ChordCheatSheetEntry[];
-  uniqueNotes: string[];
-}
-
 const MAJOR_SCALE_DEGREE_OFFSETS = [0, 2, 4, 5, 7, 9, 11];
-const SHARP_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const FLAT_NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-const FLAT_KEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb']);
 const DEGREE_BY_ROMAN: Record<string, number> = {
   I: 1,
   II: 2,
@@ -85,7 +72,7 @@ const PROGRESSION_TEMPLATES: Record<string, ProgressionTemplate> = {
     id: 'blues12',
     title: '12-Bar Blues',
     romanNumerals: 'I7 I7 I7 I7 | IV7 IV7 I7 I7 | V7 IV7 I7 V7',
-    whyItFits: 'Classic dominant-blues form for loop-pedal phrasing.',
+    whyItFits: 'Practice dominant seventh chords over a twelve-bar blues.',
   },
   dooWop: {
     id: 'dooWop',
@@ -566,10 +553,6 @@ const FLAVORS_BY_TEMPLATE_ID = (() => {
   return byTemplate;
 })();
 
-function usesFlatSpellingForKey(key: string): boolean {
-  return key.includes('b') || FLAT_KEYS.has(key);
-}
-
 function formatChordSuffix(coreRoman: string, rawSuffix: string): string {
   const isUpper = coreRoman === coreRoman.toUpperCase();
 
@@ -577,15 +560,6 @@ function formatChordSuffix(coreRoman: string, rawSuffix: string): string {
     return isUpper ? '7' : 'm7';
   }
   return rawSuffix || (isUpper ? '' : 'm');
-}
-
-/** Keep the right letter (e.g. E# in F# minor), within the player's two-accidental limit. */
-function spellDegree(tonic: string, degree: number, interval: number): string {
-  const letter = 'CDEFGAB'[('CDEFGAB'.indexOf(tonic[0]) + degree - 1) % 7];
-  const pitch = (getPitchClass(tonic) + interval + 12) % 12;
-  const shift = (pitch - getPitchClass(letter) + 18) % 12 - 6;
-  if (Math.abs(shift) > 2) return (usesFlatSpellingForKey(tonic) ? FLAT_NOTE_NAMES : SHARP_NOTE_NAMES)[pitch];
-  return letter + (shift > 0 ? '#'.repeat(shift) : 'b'.repeat(-shift));
 }
 
 function renderRomanTokenAsChord(token: string, tonicKey: string): string {
@@ -876,48 +850,6 @@ function dedupeTemplateIds(ids: string[]): string[] {
   return output;
 }
 
-const NON_TERTIAN_DEGREES: Record<string, number[]> = {
-  '5': [1, 5],
-  sus2: [1, 2, 5],
-  sus4: [1, 4, 5],
-  '7sus4': [1, 4, 5, 7],
-  '6': [1, 3, 5, 6],
-  m6: [1, 3, 5, 6],
-  '11': [1, 5, 7, 9, 11],
-  '13': [1, 3, 5, 7, 9, 13],
-};
-
-function chordNotesFromSymbol(chordSymbol: string): string[] {
-  const match = normalizeChordSymbol(chordSymbol).split('/')[0].match(/^([A-G](?:#{1,2}|b{1,2})?)(.*)$/);
-  if (!match) return [];
-  const [, root, suffix] = match;
-  const degrees = NON_TERTIAN_DEGREES[suffix];
-  return getChordPitchClassesFromSymbol(chordSymbol).map((pitch, index) =>
-    spellDegree(root, degrees?.[index] ?? 1 + index * 2, pitch - getPitchClass(root))
-  );
-}
-
-export function getChordCheatSheetData(progressions: PracticeProgression[]): ChordCheatSheetData {
-  const seenChords = new Set<string>();
-  const namesByPitch = new Map<number, string>();
-  const entries: ChordCheatSheetEntry[] = [];
-
-  for (const progression of progressions) {
-    for (const chordSymbol of parseChordSequence(progression.chordNames)) {
-      if (seenChords.has(chordSymbol)) continue;
-      seenChords.add(chordSymbol);
-      const notes = chordNotesFromSymbol(chordSymbol);
-      entries.push({ chordSymbol, notes });
-      for (const note of notes) {
-        const pitch = getPitchClass(note);
-        if (!namesByPitch.has(pitch)) namesByPitch.set(pitch, note);
-      }
-    }
-  }
-
-  return { entries, uniqueNotes: [...namesByPitch.values()] };
-}
-
 const signature = (intervals: readonly number[]) => [...new Set(intervals)].sort((a, b) => a - b).join(',');
 const RAISED_INTERVALS = getMinorScaleDefinition('harmonic-minor').skeletonIntervals;
 
@@ -949,7 +881,7 @@ function templatesForScale(name: string): ProgressionTemplate[] {
 const CHORD_SUFFIXES = ['', 'm', '7', 'm7', 'maj7', 'm6', '6', 'm7b5', 'dim', 'mMaj7', 'aug', 'dim7',
   '7b5', '7#5', 'maj7#5', 'sus2', 'sus4'];
 
-// Use the backing player's chord formulas for both recommendations and validation.
+// Use the same chord formulas for both recommendations and validation.
 const chordChoices = CHORD_SUFFIXES.flatMap(suffix => {
   const offsets = getChordPitchClassesFromSymbol('C' + suffix);
   return [7, 5, 2, 10, 1, 8, 3, 9, 4, 11, 6, 0].map(root => ({
@@ -1000,19 +932,20 @@ function targetLoops(
   return result;
 }
 
-function activeProgressions(
-  context: ProgressionRecommendationContext, intervals: number[], tonic: string,
+export function getProgressionsForNotes(
+  tonic: string, intervals: number[], targetIntervals: number[] = [], scaleIntervals?: number[],
 ): PracticeProgression[] {
   const active = new Set(intervals);
-  const targets = new Set(context.visibleTargetIntervals);
+  const targets = new Set(targetIntervals);
   const skeleton = intervals.filter(interval => !targets.has(interval));
-  const profile = [context.scaleIntervals, intervals, skeleton].find(notes =>
+  const profile = [scaleIntervals, intervals, skeleton].find(notes =>
     notes && notes.every(note => active.has(note)) && scaleNames.has(signature(notes)));
-  if (!profile) return [];
-
-  const base = templatesForScale(scaleNames.get(signature(profile))!);
-  const extras = intervals.filter(note => !profile.includes(note));
-  const templates = extras.length ? targetLoops(tonic, active, extras, base[0], profile) : base;
+  // Custom subsets on the skeleton boards may be too sparse to name.
+  // In that case try the library's tonic-based phrases against the notes directly.
+  const base = profile ? templatesForScale(scaleNames.get(signature(profile))!)
+    : [...scaleNames.values()].flatMap(templatesForScale);
+  const extras = profile ? intervals.filter(note => !profile.includes(note)) : [];
+  const templates = profile && extras.length ? targetLoops(tonic, active, extras, base[0], profile) : base;
   const root = getPitchClass(tonic);
   const seen = new Set<string>();
   const results: PracticeProgression[] = [];
@@ -1035,12 +968,13 @@ export function getPracticeProgressions(
     ? context.majorCenterKey
     : context.minorCenterKey;
   if (context.activeIntervals) {
-    return activeProgressions(context, context.activeIntervals, context.activeTonic ?? tonalKey);
+    return getProgressionsForNotes(context.activeTonic ?? tonalKey, context.activeIntervals,
+      context.visibleTargetIntervals, context.scaleIntervals);
   }
   if (isMinorScaleFamily(context.scaleFamily)) {
     if (context.minorModeIndex && context.parentMinorKey) {
       const mode = getMinorMode(context.scaleFamily, context.parentMinorKey, context.minorModeIndex);
-      return activeProgressions(context, mode.intervals, mode.rootName).slice(0, 2);
+      return getProgressionsForNotes(mode.rootName, mode.intervals).slice(0, 2);
     }
     return MINOR_SCALE_PROGRESSIONS[context.scaleFamily].map((template) => ({
       ...template,

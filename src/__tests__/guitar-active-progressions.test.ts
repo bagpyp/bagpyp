@@ -1,9 +1,9 @@
 import { getPitchClass } from '@/lib/guitar/box-shapes';
-import { getChordPitchClassesFromSymbol, parseChordSequence } from '@/lib/guitar/looper-sync';
+import { chordNotesFromSymbol, getChordPitchClassesFromSymbol, parseChordSequence } from '@/lib/guitar/chord-symbols';
 import { MAJOR_MODE_DEFINITIONS } from '@/lib/guitar/major-scale-runs';
 import { getMinorMode } from '@/lib/guitar/minor-modes';
 import {
-  getChordCheatSheetData, getPracticeProgressions, renderRomanProgressionToChords,
+  getPracticeProgressions, renderRomanProgressionToChords,
 } from '@/lib/guitar/progression-recommendations';
 
 const keys = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -59,10 +59,10 @@ function checkSelection(tonic: string, base: readonly number[], extras: number[]
   if (!extras.length && covered.size !== allowed.size) {
     throw new Error(`Incomplete chord palette for ${diagnostic}`);
   }
-  const sheet = getChordCheatSheetData(progressions);
-  for (const { chordSymbol, notes } of sheet.entries) {
+  for (const chordSymbol of new Set(progressions.flatMap(p => parseChordSequence(p.chordNames)))) {
+    const notes = chordNotesFromSymbol(chordSymbol);
     if (notes.map(getPitchClass).join() !== getChordPitchClassesFromSymbol(chordSymbol).join()) {
-      throw new Error(`Spelling differs from playback for ${chordSymbol} in ${diagnostic}`);
+      throw new Error(`Spelling differs from formula for ${chordSymbol} in ${diagnostic}`);
     }
   }
 }
@@ -83,8 +83,7 @@ describe('recommendations for the exact notes on the boards', () => {
     expect(recommendations('A', pinch)[0].chordNames).toBe('Am AmMaj7 Am AmMaj7');
     expect(recommendations('A', pinch, [2, 8])[0].chordNames).toBe('Am Dm E7 Am');
     expect(recommendations('A', pinch, [2, 9])[0].chordNames).toBe('Am Bm7 E7 Am');
-    const sheet = getChordCheatSheetData(recommendations('F#', pinch));
-    expect(sheet.entries.find(e => e.chordSymbol === 'F#mMaj7')?.notes).toEqual(['F#', 'A', 'C#', 'E#']);
+    expect(chordNotesFromSymbol('F#mMaj7')).toEqual(['F#', 'A', 'C#', 'E#']);
   });
 
   it.each([

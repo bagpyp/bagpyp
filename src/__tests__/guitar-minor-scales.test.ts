@@ -1,7 +1,8 @@
 import { applyMinorBoxTargets, generateBoxShapePatterns, getDisplayOrderedBoxPatterns, getPitchClass } from '@/lib/guitar/box-shapes';
 import { buildPentatonicShapeOverlays } from '@/lib/guitar/pentatonic-shape-overlays';
 import { deformSkeletonPosition, getMinorScaleDefinition, spellMinorScaleNotes } from '@/lib/guitar/minor-scales';
-import { getChordCheatSheetData, getPracticeProgressions } from '@/lib/guitar/progression-recommendations';
+import { chordNotesFromSymbol, parseChordSequence } from '@/lib/guitar/chord-symbols';
+import { getPracticeProgressions } from '@/lib/guitar/progression-recommendations';
 
 const tuning = [4, 9, 2, 7, 11, 4];
 const keys = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -48,7 +49,7 @@ describe.each(families)('%s skeleton boxes', (family) => {
       hexatonicMode: 'off', visibleTargetIntervals: [],
     });
     expect(progressions.length).toBeGreaterThan(0);
-    getChordCheatSheetData(progressions).uniqueNotes.forEach((note) => {
+    progressions.flatMap(p => parseChordSequence(p.chordNames)).flatMap(chordNotesFromSymbol).forEach((note) => {
       expect(definition.intervals).toContain((getPitchClass(note) - root + 12) % 12);
     });
   });

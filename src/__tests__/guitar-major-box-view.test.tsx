@@ -153,3 +153,32 @@ it('switches skeletons without changing Dorian, and restores the choice from the
   click(/^Mirror.*Mixolydian/);
   expect(screen.getByRole('heading', { name: 'A Mixolydian' })).toBeInTheDocument();
 });
+
+it('moves the C major progression around the neck without changing the scale boards', () => {
+  renderModal('?key=C');
+  const original = boards();
+  click('Chord Progressions');
+  const panel = within(screen.getByRole('complementary', { name: 'Chord Progressions' }));
+  expect(window.location.search).toContain('panels=progressions');
+  click(/Doo-Wop Cycle/);
+  expect(panel.getAllByRole('listitem')).toHaveLength(4);
+  expect(panel.getByRole('button', { name: 'String group 4, Position 1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(panel.getByRole('img', { name: 'C, string 6 fret 3, string 5 fret 3, string 4 fret 2' })).toBeInTheDocument();
+  fireEvent.keyDown(panel.getByRole('button', { name: 'String group 4, Position 1' }), { key: 'ArrowRight' });
+  expect(panel.getByRole('button', { name: 'String group 4, Position 2' })).toHaveFocus();
+  click('String group 1, Position 4');
+  expect(panel.getByRole('img', { name: 'C, string 3 fret 12, string 2 fret 13, string 1 fret 12' })).toBeInTheDocument();
+  expect(boards()).toEqual(original);
+  click(/Major Cadence/);
+  expect(panel.getByRole('button', { name: 'String group 4, Position 1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(panel.getByRole('button', { name: /Doo-Wop Cycle/ })).toHaveAttribute('aria-expanded', 'false');
+  click(/Major Cadence/);
+  expect(panel.queryByRole('list')).toBeNull();
+  selectLayer('skeleton');
+  click(/Relative minor/);
+  expect(panel.getByText('C · E · G · A')).toBeInTheDocument();
+  selectLayer('anchors');
+  expect(panel.getByText(/No progression fits/)).toBeInTheDocument();
+  click('Close chord progressions');
+  expect(window.location.search).not.toContain('panels');
+});

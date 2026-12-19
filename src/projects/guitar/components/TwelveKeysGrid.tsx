@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import CompactHorizontalFretboard from './CompactHorizontalFretboard';
 import UnionFretboard from './UnionFretboard';
-import { generateChordData } from '../lib/chords';
+import { getVoicingAtPosition } from '../lib/chords';
 import { buildChord, getChordName } from '../lib/chord-types';
 import type { ChordType } from '../lib/chord-types';
 import { getCircleOfFifthsOrder } from '../lib/circle-of-fifths';
@@ -31,30 +31,17 @@ export default function TwelveKeysGrid({
   showNeighborhoods = DEFAULT_TRIAD_SETTINGS.showNeighborhoods,
   showIntervalLabels = DEFAULT_TRIAD_SETTINGS.showIntervalLabels,
 }: TwelveKeysGridProps) {
-  const internalGroupIdx = 3 - stringGroup;
-
   const { cells, fretRange } = useMemo(() => {
     const built = noteOrder.map(root => {
-      const chordData = generateChordData(root, chordType);
+      const voicing = getVoicingAtPosition(root, chordType, stringGroup, position);
       const chordPcs = buildChord(root, chordType);
-      const triadPcs: [number, number, number] = [
-        chordPcs[0],
-        chordPcs[1],
-        chordPcs[2],
-      ];
-
-      const group = chordData?.stringGroups[internalGroupIdx];
-      const voicing =
-        group?.voicings.find(v => v.position === position) ??
-        group?.voicings[position] ??
-        null;
       const chordName = getChordName(root, chordType);
       const neighbors =
         showNeighborhoods && voicing
           ? computeNeighborNotes(voicing, chordPcs, root)
           : [];
 
-      return { root, chordName, triadPcs, voicing, neighbors };
+      return { root, chordName, rootPc: chordPcs[0], voicing, neighbors };
     });
 
     const allFrets = built.flatMap(cell => [
@@ -73,7 +60,7 @@ export default function TwelveKeysGrid({
     }
 
     return { cells: built, fretRange: { start, end } };
-  }, [noteOrder, chordType, internalGroupIdx, position, showNeighborhoods]);
+  }, [noteOrder, chordType, stringGroup, position, showNeighborhoods]);
 
   return (
     <div className="w-full space-y-6">
@@ -85,8 +72,9 @@ export default function TwelveKeysGrid({
           </div>
           {cell.voicing ? (
             <CompactHorizontalFretboard
+              chordName={cell.chordName}
               voicing={cell.voicing}
-              triadPcs={cell.triadPcs}
+              rootPc={cell.rootPc}
               fretRange={fretRange}
               neighbors={cell.neighbors}
               showIntervalLabels={showIntervalLabels}

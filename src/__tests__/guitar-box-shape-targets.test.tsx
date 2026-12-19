@@ -1,9 +1,8 @@
 import '@testing-library/jest-dom';
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import BoxShapes from '@/components/BoxShapes';
 import type {
-  FretboardGhostNote,
   FretboardMarker,
   FretboardOtherPositionNote,
 } from '@/components/ScalePatternFretboard';
@@ -19,52 +18,31 @@ jest.mock('@/components/CircleOfFifthsSelector', () => ({
 jest.mock('@/components/ScalePatternFretboard', () => ({
   __esModule: true,
   default: ({
-    title, pattern, markers, ghostNotes = [], otherPositionNotes = [],
+    title, pattern, markers, otherPositionNotes = [],
     rootPositions, rootPitchClassOverride, pitchClassLabels, colorPitchClassesOnly,
-    activeChordPitchClasses,
   }: {
     title: string;
     pattern: number[][];
     markers: FretboardMarker[];
-    ghostNotes?: FretboardGhostNote[];
     otherPositionNotes?: FretboardOtherPositionNote[];
     rootPositions: [number, number][];
     rootPitchClassOverride: number;
     pitchClassLabels: Record<number, string>;
     colorPitchClassesOnly?: readonly number[];
-    activeChordPitchClasses?: number[];
   }) => (
     <div
       data-testid="box"
       data-title={title}
       data-pattern={JSON.stringify(pattern)}
       data-markers={JSON.stringify(markers)}
-      data-ghost-notes={JSON.stringify(ghostNotes)}
       data-other-position-notes={JSON.stringify(otherPositionNotes)}
       data-root-positions={JSON.stringify(rootPositions)}
       data-root={rootPitchClassOverride}
       data-labels={JSON.stringify(pitchClassLabels)}
       data-color-pitch-classes={JSON.stringify(colorPitchClassesOnly)}
-      data-active-chord-pitch-classes={JSON.stringify(activeChordPitchClasses)}
     />
   ),
 }));
-jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/PracticeProgressionsPanel', () => ({
-  __esModule: true,
-  default: ({ onActiveChordPitchClassesChange, onActiveChordSymbolChange }: {
-    onActiveChordPitchClassesChange: (pitchClasses: number[]) => void;
-    onActiveChordSymbolChange: (symbol: string) => void;
-  }) => (
-    <button type="button" onClick={() => {
-      onActiveChordPitchClassesChange([11, 3, 6, 9]);
-      onActiveChordSymbolChange('B7');
-    }}>
-      Play B7
-    </button>
-  ),
-}));
-
 function BoxShapesWithKey({ initialMinorKey }: { initialMinorKey: string }) {
   const [selectedKey, setSelectedKey] = useState(() => getRelativeMajorKeyFromMinor(initialMinorKey));
   return (
@@ -247,15 +225,18 @@ describe('pentatonic box arpeggio colors', () => {
     expect(boxPatterns()).toEqual(dorianPatterns);
   });
 
-  it('keeps target tones, playback ghosts, and other positions available', () => {
+  it('keeps scale roots, targets and other positions independent of the selected voicing', () => {
     renderMinorBoxes('E');
     fireEvent.click(screen.getByRole('button', { name: /Add 2\/9 targets/ }));
-    fireEvent.click(button('Progressions'));
-    fireEvent.click(button('Play B7'));
+    fireEvent.click(button('Chord Progressions'));
+    const before = screen.getAllByTestId('box').map(box => box.outerHTML);
+    const panel = within(screen.getByRole('complementary', { name: 'Chord Progressions' }));
+    fireEvent.click(panel.getAllByRole('button', { expanded: false })[0]);
+    fireEvent.click(button('String group 1, Position 4'));
+    expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(before);
 
     const original = boxPatterns();
     expect(firstBox().targetPositions).toContainEqual([2, 4]);
-    expect(JSON.parse(screen.getAllByTestId('box')[0].dataset.ghostNotes!)).not.toHaveLength(0);
 
     fireEvent.click(button('Settings'));
     fireEvent.click(arpeggioSwitch());
@@ -265,17 +246,14 @@ describe('pentatonic box arpeggio colors', () => {
     expect(colorPitchClasses()).toEqual([4, 7, 11]);
     for (const box of screen.getAllByTestId('box')) {
       const markers: FretboardMarker[] = JSON.parse(box.dataset.markers!);
-      const ghosts: FretboardGhostNote[] = JSON.parse(box.dataset.ghostNotes!);
       const otherNotes: FretboardOtherPositionNote[] = JSON.parse(box.dataset.otherPositionNotes!);
       const pattern: number[][] = JSON.parse(box.dataset.pattern!);
       const positions = [
         ...pattern.flatMap((frets, string) => frets.map((fret) => [string, fret])),
         ...markers.flatMap((marker) => marker.positions),
-        ...ghosts.map(({ stringIdx, fret }) => [stringIdx, fret]),
         ...otherNotes.map(({ stringIdx, fret }) => [stringIdx, fret]),
       ];
       expect(positions.some(([string, fret]) => ![4, 7, 11].includes(pitchClassAt(string, fret)))).toBe(true);
-      expect(JSON.parse(box.dataset.activeChordPitchClasses!)).toEqual([11, 3, 6, 9]);
     }
   });
 

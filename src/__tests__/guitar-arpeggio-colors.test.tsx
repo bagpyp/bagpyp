@@ -9,9 +9,7 @@ it('keeps the fretboard colored while grayscaling only non-arpeggio notes and sh
     selectedKey: 'E',
     pattern: [[0, 2, 3], [], [], [], [], []], // E, F#, G
     rootPositions: [] as [number, number][],
-    activeChordPitchClasses: [6], // Even an active F# must stay gray.
     otherPositionNotes: [{ stringIdx: 1, fret: 0 }], // A
-    ghostNotes: [{ stringIdx: 2, fret: 0 }], // D
     shapeOverlays: [{ id: 'shape', points: [[0, 0], [0, 2]] as [number, number][], stroke: '#ff0000' }],
     showTitle: false,
     numFrets: 12,
@@ -27,7 +25,6 @@ it('keeps the fretboard colored while grayscaling only non-arpeggio notes and sh
   expect(noteGroup('G')).not.toHaveAttribute('filter');
   expect(noteGroup('F#')).toHaveAttribute('filter', grayFilter);
   expect(noteGroup('A')).toHaveAttribute('filter', grayFilter);
-  expect(noteGroup('D')).toHaveAttribute('filter', grayFilter);
   expect(container.querySelector('g[clip-path]')).toHaveAttribute('filter', grayFilter);
   expect(container.querySelector('svg > rect')).toHaveAttribute('fill', '#3d2817');
   expect(container.querySelector('svg > rect')).not.toHaveAttribute('filter');
@@ -41,7 +38,7 @@ it('keeps the fretboard colored while grayscaling only non-arpeggio notes and sh
 it('stores the new color setting in links and reads older arpeggio links', () => {
   const state: BoxViewUrlState = {
     key: 'G', center: 'major', parent: 'diatonic', mode: 'off', skeletonOnly: false,
-    progressions: false, chordNotes: false, arpeggioColors: true,
+    progressions: false, arpeggioColors: true,
     targets: [], shapes: true, labels: true, positionLabels: true, halos: true, rootFollowsMode: true,
     otherPositions: false,
   };

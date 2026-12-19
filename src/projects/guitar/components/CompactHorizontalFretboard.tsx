@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import type { TriadVoicing, NeighborNote } from '../lib/triads';
-import { getNoteColor } from '../lib/note-colors';
+import type { NeighborNote } from '../lib/triads';
+import type { ChordVoicing } from '../lib/progression-voicings';
+import { getNoteColor, getPitchClassColor } from '../lib/note-colors';
 import { DEFAULT_TRIAD_SETTINGS, getTriadIntervalLabel } from '../lib/triad-settings';
 import {
   calculateFretYPositions,
@@ -12,18 +13,20 @@ import {
 } from '../lib/fretboard-physics';
 
 interface CompactHorizontalFretboardProps {
-  voicing: TriadVoicing;
-  triadPcs: [number, number, number];
+  chordName: string;
+  voicing: ChordVoicing;
+  rootPc: number;
+  boardWidth?: number;
   fretRange: { start: number; end: number };
   neighbors?: NeighborNote[];
   showIntervalLabels?: boolean;
 }
 
-const STRING_SPACING = 11;
-const PAD_TOP = 8;
-const PAD_BOTTOM = 14;
+const STRING_SPACING = 14;
+const PAD_TOP = 11;
+const PAD_BOTTOM = 20;
 const NOTE_RADIUS = 6.5;
-const ROOT_RING_RADIUS = 9;
+const ROOT_RING_RADIUS = 8;
 const PIXELS_PER_MM = 2.1;
 const POSITION_MARKER_FRETS = [3, 5, 7, 9, 15, 17];
 
@@ -35,8 +38,10 @@ function stringColor(globalStringIdx: number): string {
 }
 
 export default function CompactHorizontalFretboard({
+  chordName,
   voicing,
-  triadPcs,
+  rootPc,
+  boardWidth,
   fretRange,
   neighbors = [],
   showIntervalLabels = DEFAULT_TRIAD_SETTINGS.showIntervalLabels,
@@ -45,12 +50,12 @@ export default function CompactHorizontalFretboard({
   const endFret = fretRange.end;
   const numCells = Math.max(1, endFret - startFret);
   const includesOpen = startFret === 0;
-  const padLeft = includesOpen ? 14 : 8;
-  const padRight = 6;
+  const padLeft = includesOpen ? 18 : 8;
+  const padRight = 10;
 
   const physDistanceMm =
     getFretPosition(endFret) - getFretPosition(startFret);
-  const fretboardPx = Math.max(80, physDistanceMm * PIXELS_PER_MM);
+  const fretboardPx = boardWidth ?? Math.max(80, physDistanceMm * PIXELS_PER_MM);
 
   const width = padLeft + fretboardPx + padRight;
   // 6 strings → 5 gaps
@@ -81,6 +86,9 @@ export default function CompactHorizontalFretboard({
 
   return (
     <svg
+      role="img"
+      aria-label={chordName + ', ' + voicing.strings.map((string, i) =>
+        `string ${6 - string} fret ${voicing.frets[i]}`).join(', ')}
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="xMidYMid meet"
       className="w-full h-auto rounded-sm"
@@ -184,7 +192,7 @@ export default function CompactHorizontalFretboard({
               textAnchor="middle"
               fontFamily="ui-sans-serif, system-ui, sans-serif"
             >
-              {showIntervalLabels ? getTriadIntervalLabel(n.pc, triadPcs[0]) ?? n.noteName : n.noteName}
+              {showIntervalLabels ? getTriadIntervalLabel(n.pc, rootPc) ?? n.noteName : n.noteName}
             </text>
           </g>
         );
@@ -196,8 +204,8 @@ export default function CompactHorizontalFretboard({
         const cx = notePositionX(fret);
         const pc = voicing.notes[localIdx];
         const noteName = voicing.noteNames[localIdx];
-        const color = getNoteColor(noteName);
-        const isRoot = pc === triadPcs[0];
+        const color = getPitchClassColor(pc);
+        const isRoot = pc === rootPc;
         return (
           <g key={localIdx}>
             {isRoot && (
@@ -222,12 +230,12 @@ export default function CompactHorizontalFretboard({
               x={cx}
               y={cy + 2.3}
               fill={color.text}
-              fontSize={6.5}
+              fontSize={noteName.length > 2 ? 5 : 7}
               fontWeight="bold"
               textAnchor="middle"
               fontFamily="ui-sans-serif, system-ui, sans-serif"
             >
-              {showIntervalLabels ? getTriadIntervalLabel(pc, triadPcs[0]) ?? noteName : noteName}
+              {showIntervalLabels ? getTriadIntervalLabel(pc, rootPc) ?? noteName : noteName}
             </text>
           </g>
         );
@@ -241,9 +249,9 @@ export default function CompactHorizontalFretboard({
           <text
             key={fret}
             x={cx}
-            y={woodBottom + 9}
-            fill="#64748b"
-            fontSize={7}
+            y={woodBottom + 12}
+            fill="#94a3b8"
+            fontSize={8}
             textAnchor="middle"
             fontFamily="ui-sans-serif, system-ui, sans-serif"
           >

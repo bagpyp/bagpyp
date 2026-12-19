@@ -40,27 +40,10 @@ export interface FretboardShapeOverlay {
   dashArray?: string;
 }
 
-export interface FretboardGhostNote {
-  stringIdx: number;
-  fret: number;
-  preferFlatName?: boolean;
-  vibePalette?: {
-    outer: string;
-    mid: string;
-    inner: string;
-  };
-}
-
 export interface FretboardOtherPositionNote {
   stringIdx: number;
   fret: number;
   preferFlatName?: boolean;
-  isTemporaryNonScale?: boolean;
-  vibePalette?: {
-    outer: string;
-    mid: string;
-    inner: string;
-  };
 }
 
 interface PositionLabel {
@@ -123,8 +106,6 @@ interface ScalePatternFretboardProps {
   rootPositions: [number, number][];
   rootPitchClassOverride?: number | null;
   otherPositionNotes?: FretboardOtherPositionNote[];
-  ghostNotes?: FretboardGhostNote[];
-  activeChordPitchClasses?: number[];
   colorPitchClassesOnly?: readonly number[];
   markers?: FretboardMarker[];
   shapeOverlays?: FretboardShapeOverlay[];
@@ -167,8 +148,6 @@ export default function ScalePatternFretboard({
   rootPositions,
   rootPitchClassOverride,
   otherPositionNotes = [],
-  ghostNotes = [],
-  activeChordPitchClasses,
   colorPitchClassesOnly,
   markers = [],
   shapeOverlays = [],
@@ -182,7 +161,6 @@ export default function ScalePatternFretboard({
 }: ScalePatternFretboardProps) {
   const [hoveredNote, setHoveredNote] = useState<{ string: number; fret: number } | null>(null);
   const overlayClipPathId = useId();
-  const inactiveToneFilterId = useId();
   const monochromeFilterId = useId();
 
   const startFret = fretRange?.start ?? DIMENSIONS.startFret;
@@ -240,7 +218,7 @@ export default function ScalePatternFretboard({
   }, [pattern]);
   // With adjacent boxes visible, keep the badge above the crowded high strings.
   const labelHeadroom = positionLabel && otherPositionNotes.length ? 54 : 0;
-  const labelFrets = positionLabel ? [...patternNotes, ...ghostNotes].map(({ fret }) => fret) : [];
+  const labelFrets = positionLabel ? patternNotes.map(({ fret }) => fret) : [];
   const rightOfShape = getRenderedXForFret(Math.max(0, ...labelFrets)) + 68;
   const labelX = rightOfShape + 35 <= viewBoxWidth
     ? rightOfShape
@@ -255,16 +233,10 @@ export default function ScalePatternFretboard({
     const [stringIdx, fret] = rootPositions[0];
     return getNoteAtPosition(stringIdx, fret, selectedKey).pitchClass;
   }, [rootPitchClassOverride, rootPositions, selectedKey]);
-  const activeChordPitchClassSet = useMemo(
-    () => new Set(activeChordPitchClasses ?? []),
-    [activeChordPitchClasses]
-  );
-  const shouldHighlightActiveChord = activeChordPitchClassSet.size > 0;
   const colorPitchClassSet = new Set(colorPitchClassesOnly ?? []);
-  const noteFilter = (pitchClass: number, shouldDesaturate = false) =>
-    colorPitchClassesOnly !== undefined
-      ? colorPitchClassSet.has(pitchClass) ? undefined : `url(#${monochromeFilterId})`
-      : shouldDesaturate ? `url(#${inactiveToneFilterId})` : undefined;
+  const noteFilter = (pitchClass: number) =>
+    colorPitchClassesOnly !== undefined && !colorPitchClassSet.has(pitchClass)
+      ? `url(#${monochromeFilterId})` : undefined;
 
   useEffect(() => {
     const handleFirstInteraction = () => {
@@ -334,15 +306,6 @@ export default function ScalePatternFretboard({
               rx={DIMENSIONS.fretboardBorderRadius}
             />
           </clipPath>
-          <filter id={inactiveToneFilterId}>
-            <feColorMatrix type="saturate" values="0.18" />
-            <feComponentTransfer>
-              <feFuncR type="linear" slope="0.86" />
-              <feFuncG type="linear" slope="0.86" />
-              <feFuncB type="linear" slope="0.86" />
-              <feFuncA type="linear" slope="1" />
-            </feComponentTransfer>
-          </filter>
           <filter id={monochromeFilterId} x="-60%" y="-60%" width="220%" height="220%">
             <feColorMatrix type="saturate" values="0" />
           </filter>
@@ -538,11 +501,7 @@ export default function ScalePatternFretboard({
           const radius = DIMENSIONS.noteRadius * DIMENSIONS.defaultTriadNoteMultiplier;
           const rootRingOffset = DIMENSIONS.rootNoteRingOffset;
           const markerRingOffset = Math.max(2, DIMENSIONS.rootNoteRingOffset - 3);
-          const isActiveChordTone = shouldHighlightActiveChord
-            && activeChordPitchClassSet.has(noteAtPos.pitchClass);
-          const shouldDesaturateOtherNote = shouldHighlightActiveChord && !isActiveChordTone;
           const otherNoteOpacity = 0.3;
-          const temporaryPalette = otherNote.vibePalette ?? defaultVibePalette;
           const colorData = getNoteColor(displayNoteName);
           const xPos = getRenderedXForFret(fret);
           const yPos = stringYPositions[stringIdx];
@@ -553,7 +512,7 @@ export default function ScalePatternFretboard({
               key={`other-position-note-${idx}-${stringIdx}-${fret}`}
               pointerEvents="none"
               opacity={otherNoteOpacity}
-              filter={noteFilter(noteAtPos.pitchClass, shouldDesaturateOtherNote)}
+              filter={noteFilter(noteAtPos.pitchClass)}
             >
               {isRoot && showRootHalos && (
                 <g pointerEvents="none">
@@ -651,53 +610,6 @@ export default function ScalePatternFretboard({
                 );
               })}
 
-              {otherNote.isTemporaryNonScale && (
-                <g pointerEvents="none">
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={radius + rootRingOffset + 2.8}
-                    fill="none"
-                    stroke={temporaryPalette.outer}
-                    strokeWidth={1}
-                    opacity={0.35}
-                    strokeDasharray="1.5 3"
-                    filter="url(#note-vibe-glow)"
-                  />
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={radius + rootRingOffset + 1.35}
-                    fill="none"
-                    stroke={temporaryPalette.mid}
-                    strokeWidth={1.5}
-                    opacity={0.58}
-                    strokeDasharray="4 2"
-                    filter="url(#note-vibe-glow)"
-                  />
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={radius + rootRingOffset}
-                    fill="none"
-                    stroke={temporaryPalette.inner}
-                    strokeWidth={2}
-                    opacity={0.9}
-                    filter="url(#note-vibe-glow)"
-                  />
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={radius + rootRingOffset + 4}
-                    fill="none"
-                    stroke={temporaryPalette.outer}
-                    strokeWidth={1.1}
-                    strokeDasharray="3 2.2"
-                    opacity={0.85}
-                  />
-                </g>
-              )}
-
               <circle
                 cx={xPos}
                 cy={yPos}
@@ -719,122 +631,6 @@ export default function ScalePatternFretboard({
           );
         })}
 
-        {ghostNotes.map((ghostNote, ghostIdx) => {
-          const noteAtPos = getNoteAtPosition(ghostNote.stringIdx, ghostNote.fret, selectedKey);
-          const displayNoteName = ghostNote.preferFlatName
-            ? toFlatEnharmonic(noteAtPos.noteName)
-            : noteAtPos.noteName;
-          const displayLabel = pitchClassLabels?.[noteAtPos.pitchClass] ?? displayNoteName;
-          const colorData = getNoteColor(displayNoteName);
-          const palette = ghostNote.vibePalette ?? defaultVibePalette;
-          const xPos = getRenderedXForFret(ghostNote.fret);
-          const yPos = stringYPositions[ghostNote.stringIdx];
-          const ghostRadius = DIMENSIONS.noteRadius * DIMENSIONS.defaultTriadNoteMultiplier;
-          const baseOffset = Math.max(2, DIMENSIONS.rootNoteRingOffset - 2);
-          const isRoot = rootPitchClass !== null && noteAtPos.pitchClass === rootPitchClass;
-
-          return (
-            <g key={`ghost-note-${ghostIdx}-${ghostNote.stringIdx}-${ghostNote.fret}`}
-              pointerEvents="none" filter={noteFilter(noteAtPos.pitchClass)}>
-              {isRoot && showRootHalos && (
-                <g pointerEvents="none">
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={ghostRadius + DIMENSIONS.rootNoteRingOffset + 3}
-                    fill="none"
-                    stroke="#ffd700"
-                    strokeWidth={1}
-                    opacity={0.3}
-                    filter="url(#note-root-glow)"
-                  />
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={ghostRadius + DIMENSIONS.rootNoteRingOffset + 1.5}
-                    fill="none"
-                    stroke="#ffd700"
-                    strokeWidth={1.5}
-                    opacity={0.5}
-                    filter="url(#note-root-glow)"
-                  />
-                  <circle
-                    cx={xPos}
-                    cy={yPos}
-                    r={ghostRadius + DIMENSIONS.rootNoteRingOffset}
-                    fill="none"
-                    stroke="#ffd700"
-                    strokeWidth={DIMENSIONS.rootNoteRingWidth}
-                    opacity={0.9}
-                    filter="url(#note-root-glow)"
-                  />
-                </g>
-              )}
-              <circle
-                cx={xPos}
-                cy={yPos}
-                r={ghostRadius + baseOffset + 2.8}
-                fill="none"
-                stroke={palette.outer}
-                strokeWidth={1}
-                opacity={0.35}
-                strokeDasharray="1.5 3"
-                filter="url(#note-vibe-glow)"
-              />
-              <circle
-                cx={xPos}
-                cy={yPos}
-                r={ghostRadius + baseOffset + 1.35}
-                fill="none"
-                stroke={palette.mid}
-                strokeWidth={1.5}
-                opacity={0.58}
-                strokeDasharray="4 2"
-                filter="url(#note-vibe-glow)"
-              />
-              <circle
-                cx={xPos}
-                cy={yPos}
-                r={ghostRadius + baseOffset}
-                fill="none"
-                stroke={palette.inner}
-                strokeWidth={2}
-                opacity={0.9}
-                filter="url(#note-vibe-glow)"
-              />
-              <circle
-                cx={xPos}
-                cy={yPos}
-                r={ghostRadius}
-                fill={colorData.bg}
-                opacity={0.95}
-              />
-              <circle
-                cx={xPos}
-                cy={yPos}
-                r={ghostRadius + baseOffset + 4}
-                fill="none"
-                stroke={palette.outer}
-                strokeWidth={1.2}
-                strokeDasharray="3 2.2"
-                opacity={0.9}
-              />
-              <text
-                x={xPos}
-                y={yPos}
-                fill={colorData.text}
-                fontSize={DIMENSIONS.noteFontSize}
-                fontWeight="bold"
-                textAnchor="middle"
-                dominantBaseline="middle"
-                opacity={0.95}
-              >
-                {displayLabel}
-              </text>
-            </g>
-          );
-        })}
-
         {patternNotes.map(({ stringIdx, fret }, idx) => {
           const noteAtPos = getNoteAtPosition(stringIdx, fret, selectedKey);
           const prefersFlatName = markers.some((marker) => {
@@ -848,10 +644,6 @@ export default function ScalePatternFretboard({
           const yPos = stringYPositions[stringIdx];
           const isHovered = hoveredNote?.string === stringIdx && hoveredNote?.fret === fret;
           const isRoot = rootPitchClass !== null && noteAtPos.pitchClass === rootPitchClass;
-          const isActiveChordTone = shouldHighlightActiveChord
-            && activeChordPitchClassSet.has(noteAtPos.pitchClass);
-          const shouldDesaturate = shouldHighlightActiveChord && !isActiveChordTone;
-
           const radius = isHovered
             ? DIMENSIONS.noteRadius * DIMENSIONS.directHoverSizeMultiplier
             : DIMENSIONS.noteRadius * DIMENSIONS.defaultTriadNoteMultiplier;
@@ -862,7 +654,7 @@ export default function ScalePatternFretboard({
           return (
             <g
               key={`pattern-${idx}`}
-              filter={noteFilter(noteAtPos.pitchClass, shouldDesaturate)}
+              filter={noteFilter(noteAtPos.pitchClass)}
             >
               {isRoot && showRootHalos && (
                 <g pointerEvents="none">
@@ -969,19 +761,6 @@ export default function ScalePatternFretboard({
                 onMouseEnter={() => setHoveredNote({ string: stringIdx, fret })}
                 onMouseLeave={() => setHoveredNote(null)}
               />
-
-              {isActiveChordTone && (
-                <circle
-                  cx={xPos}
-                  cy={yPos}
-                  r={Math.max(2.5, radius - 2.25)}
-                  fill="none"
-                  stroke="#dbeafe"
-                  strokeWidth={1.8}
-                  opacity={0.95}
-                  pointerEvents="none"
-                />
-              )}
 
               <text
                 x={xPos}

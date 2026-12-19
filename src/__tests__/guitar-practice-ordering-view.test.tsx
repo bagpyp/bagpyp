@@ -19,8 +19,7 @@ jest.mock('@/components/ScalePatternFretboard', () => ({
     data-position={`${positionLabel?.number}${positionLabel?.form}`} data-markers={JSON.stringify(markers)}
     data-colors={JSON.stringify(colorPitchClassesOnly)} data-overlays={JSON.stringify(shapeOverlays)} />,
 }));
-jest.mock('@/components/ChordCheatSheetPanel', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/PracticeProgressionsPanel', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/ChordProgressionsPanel', () => ({ __esModule: true, default: () => null }));
 
 afterEach(() => window.history.replaceState(null, '', '/'));
 const baseUrl = '/projects/guitar/boxes/pentatonic?key=C&arpeggio-colors=1';

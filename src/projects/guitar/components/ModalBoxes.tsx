@@ -512,17 +512,15 @@ export default function ModalBoxes({
           </div>
         </section>
         <div className="relative mx-auto max-w-[1260px]">
+          <ModalBoards reference={reference} tonic={tonic} practice={practice} />
           {practice.progressions && (
-            <div className="mb-4 min-[2000px]:absolute min-[2000px]:bottom-0 min-[2000px]:left-[calc(100%+12px)] min-[2000px]:top-0 min-[2000px]:mb-0 min-[2000px]:w-[340px]">
             <ChordProgressionsPanel
               selectionLabel={layer === 'full' ? modeName : `${modeName} · ${degrees.map(d => displayNote(notes[d])).join(' ')}`}
               progressions={getProgressionsForNotes(tonic, degrees.map(d => mode.intervals[d]),
                 moving.filter(d => degrees.includes(d)).map(d => mode.intervals[d]))}
               onClose={() => update({ progressions: false })}
             />
-            </div>
           )}
-          <ModalBoards reference={reference} tonic={tonic} practice={practice} />
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { STRING_NAMES } from '../lib/constants';
 import type { PracticeProgression } from '../lib/progression-recommendations';
 import { getProgressionVoicing } from '../lib/progression-voicings';
 import CompactHorizontalFretboard from './CompactHorizontalFretboard';
+import styles from './ChordProgressionsPanel.module.css';
 import VoicingPositionSelector from './VoicingPositionSelector';
 
 interface ChordProgressionsPanelProps {
@@ -72,25 +73,17 @@ export default function ChordProgressionsPanel({
   selectionLabel, progressions, onClose,
 }: ChordProgressionsPanelProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const panel = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (panel.current && panel.current.getBoundingClientRect().top > window.innerHeight - 150) {
-      panel.current.scrollIntoView?.({ block: 'start' });
-    }
-  }, []);
-
-  useLayoutEffect(() => {
     if (!selected.current || !list.current) return;
     list.current.scrollTop = selected.current.offsetTop - 8;
-    panel.current?.scrollIntoView?.({ block: 'nearest' });
   }, [expandedId]);
 
   return (
-    <aside ref={panel} aria-label="Chord Progressions"
-      className="mx-auto flex max-h-[calc(100dvh-12.5rem)] scroll-mt-48 min-[380px]:max-h-[min(80dvh,calc(100dvh-9rem))] min-[380px]:scroll-mt-36 w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-800 text-left shadow-lg lg:sticky lg:top-36 lg:order-last lg:max-h-[calc(100dvh-10rem)] [.fullscreen-active_&]:lg:top-20 [.fullscreen-active_&]:lg:max-h-[calc(100dvh-6rem)]">
+    <aside aria-label="Chord Progressions"
+      className={`${styles.panel} flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-800 text-left shadow-lg`}>
       <header className="flex items-center justify-between gap-2 border-b border-slate-700 py-2 pl-4 pr-2">
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-100">Chord Progressions</h2>
@@ -99,7 +92,7 @@ export default function ChordProgressionsPanel({
         <button type="button" aria-label="Close chord progressions" onClick={onClose}
           className="h-10 w-10 shrink-0 rounded text-xl text-slate-300 hover:bg-slate-700">×</button>
       </header>
-      <div ref={list} className="relative space-y-2 overflow-y-auto p-2">
+      <div ref={list} className="relative space-y-2 overflow-y-auto overscroll-contain p-2">
         {!progressions.length && <p className="p-2 text-sm text-slate-300">
           No progression fits these notes. Add more notes or choose the full scale.
         </p>}

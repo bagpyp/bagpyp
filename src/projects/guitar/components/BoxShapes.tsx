@@ -1125,15 +1125,6 @@ function ClassicBoxShapes({
           </section>
 
           <div className="relative mx-auto max-w-[1260px]">
-            {showProgressions && (
-              <div className="mb-4 min-[2000px]:absolute min-[2000px]:bottom-0 min-[2000px]:left-[calc(100%+12px)] min-[2000px]:top-0 min-[2000px]:mb-0 min-[2000px]:w-[340px]">
-              <ChordProgressionsPanel
-                selectionLabel={selectionLabel}
-                progressions={practiceProgressions}
-                onClose={() => setShowProgressions(false)}
-              />
-              </div>
-            )}
             <div className="min-w-0">
                 <div className={isPracticeOrdering
                   ? `relative gap-5 ${twoColumns ? 'columns-2' : 'columns-1'}`
@@ -1333,6 +1324,13 @@ function ClassicBoxShapes({
                 })}
               </div>
             </div>
+            {showProgressions && (
+              <ChordProgressionsPanel
+                selectionLabel={selectionLabel}
+                progressions={practiceProgressions}
+                onClose={() => setShowProgressions(false)}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { getPitchClassColor } from '../lib/note-colors';
 import ModeAccent, { getModeAccent } from './ModeAccent';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -687,15 +688,27 @@ function ClassicBoxShapes({
                       perfectFifthLegendId={perfectFifthLegendId} />
                   ) : (
                     <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10">
-                      <button
-                        type="button"
-                        onClick={() => setHexatonicMode('off')}
-                        aria-pressed={hexatonicMode === 'off'}
-                        aria-keyshortcuts="0"
-                        className={getSegmentButtonClass(hexatonicMode === 'off')}
-                      >
-                        Off
-                      </button>
+                      <div className="flex flex-col gap-1">
+                        {(['major', 'minor'] as const).map(center => {
+                          const major = center === 'major';
+                          const root = major ? majorCenterKey : minorCenterKey;
+                          const color = getPitchClassColor(getPitchClass(root));
+                          const active = hexatonicMode === 'off' && tonalCenterMode === center;
+                          const label = `${root} ${center} pentatonic`;
+                          return (
+                            <button key={center} type="button" aria-label={label} title={label}
+                              aria-pressed={active} aria-keyshortcuts={center === tonalCenterMode ? '0' : undefined}
+                              onClick={() => {
+                                handleTonalCenterChange(center);
+                                setHexatonicMode('off');
+                              }}
+                              className={`min-h-8 min-w-11 rounded-md px-3 text-sm font-bold focus-visible:outline focus-visible:outline-sky-300 ${active ? 'ring-2 ring-inset ring-white' : 'bg-slate-900 hover:bg-slate-700'}`}
+                              style={active ? { backgroundColor: color.bg, color: '#0f172a' } : { color: color.bg }}>
+                              {major ? 'M' : 'm'}
+                            </button>
+                          );
+                        })}
+                      </div>
                       {HEXATONIC_MODE_OPTIONS.map((modeOption, index) => {
                         const isActive = hexatonicMode === modeOption.id;
                         const intervals = MAJOR_MODE_DEFINITIONS[index].intervals;
@@ -725,7 +738,7 @@ function ClassicBoxShapes({
                   </p>
                   {!selectedSkeletonMode && (
                     <p className="mt-1 text-xs text-slate-400">
-                      Keys: 0 Off · 1 Ionian · 2 Dorian · 3 Phrygian · 4 Lydian · 5 Mixolydian · 6 Aeolian · 7 Locrian
+                      Keys: 0 Pentatonic · 1 Ionian · 2 Dorian · 3 Phrygian · 4 Lydian · 5 Mixolydian · 6 Aeolian · 7 Locrian
                     </p>
                   )}
                   {fretboardMode && (

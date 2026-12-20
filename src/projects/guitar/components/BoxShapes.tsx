@@ -1,5 +1,6 @@
 'use client';
 
+import ModeAccent, { getModeAccent } from './ModeAccent';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   applyMinorBoxTargets,
@@ -8,7 +9,6 @@ import {
   getDisplayOrderedBoxPatterns,
   getPitchClass,
   generateBoxShapePatterns,
-  getBoxScaleFamilyOptions,
   getRelativeMajorKeyFromMinor,
   getRelativeMinorKeyFromMajor,
   type BoxShapePattern,
@@ -18,7 +18,7 @@ import ScalePatternFretboard, {
   type FretboardMarker,
   type FretboardOtherPositionNote,
 } from './ScalePatternFretboard';
-import CircleOfFifthsSelector from './CircleOfFifthsSelector';
+import { BoxControls, BoxFamilyControl, BoxViewHeader, ChordProgressionsControl, DisplaySwitch, getSegmentButtonClass, ModeRelationshipControl, SEGMENT_WRAPPER_CLASS } from './BoxViewControls';
 import ChordProgressionsPanel from './ChordProgressionsPanel';
 import ModalBoxes from './ModalBoxes';
 import MiddlePinchModes from './MiddlePinchModes';
@@ -27,7 +27,7 @@ import { buildPentatonicShapeOverlays } from '../lib/pentatonic-shape-overlays';
 import { getPracticeBoxSequence } from '../lib/practice-ordering';
 import { getMinorScaleDefinition, isMinorScaleFamily, spellMinorScaleNotes } from '../lib/minor-scales';
 import { getMinorMode, MINOR_MODE_NAMES } from '../lib/minor-modes';
-import { MAJOR_MODE_DEFINITIONS } from '../lib/major-scale-runs';
+import { getMajorScaleNotes, MAJOR_MODE_DEFINITIONS } from '../lib/major-scale-runs';
 import { getMinorModeIndex, minorModeSlug, readBoxViewUrl, writeBoxViewUrl, type BoxParent } from '../lib/box-view-url';
 import { getPracticeProgressions } from '../lib/progression-recommendations';
 import {
@@ -61,48 +61,16 @@ const STANDARD_TUNING_PCS = [4, 9, 2, 7, 11, 4]; // E A D G B E
 const BOX_FRET_COUNT = 24;
 const CHROMATIC_DEGREE_LABELS = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'] as const;
 
-const SEGMENT_WRAPPER_CLASS = 'inline-flex flex-wrap justify-center rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10';
-const SEGMENT_BUTTON_BASE_CLASS = 'min-h-[44px] rounded-md px-4 py-2 text-sm font-medium transition-colors focus:outline-none';
 type HeptatonicSelection = HexatonicModeId | 'harmonic-minor' | 'melodic-minor';
 type PinchFamily = keyof typeof MINOR_MODE_NAMES;
 const getPitchClassAtPosition = (stringIndex: number, fret: number) =>
   (STANDARD_TUNING_PCS[stringIndex] + fret) % 12;
-
-function getSegmentButtonClass(isActive: boolean): string {
-  return `${SEGMENT_BUTTON_BASE_CLASS} ${isActive
-    ? 'bg-primary-600 text-white'
-    : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700/70 hover:text-slate-100'}`;
-}
 
 function buildBoxOverlays(shape: BoxShapePattern, majorCenterKey: string) {
   return buildPentatonicShapeOverlays(
     shape.skeleton?.sourcePattern ?? shape.pattern,
     shape.skeleton?.majorCenterKey ?? majorCenterKey,
     shape.skeleton?.deformation
-  );
-}
-
-function DisplaySwitch({ label, checked, onChange }: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="mt-2 flex w-full items-center gap-3 py-1"
-    >
-      <span
-        aria-hidden="true"
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-[#34C759]' : 'bg-[#E5E7EB]'}`}
-      >
-        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-4' : ''}`} />
-      </span>
-      <span className="text-xs text-slate-700 dark:text-slate-300">{label}</span>
-    </button>
   );
 }
 
@@ -166,9 +134,6 @@ function ClassicBoxShapes({
         ? getMinorScaleDefinition(selectedSkeletonMode) : null,
     [scaleFamily, selectedSkeletonMode]
   );
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [showBoxControls, setShowBoxControls] = useState(true);
-  const boxControlsId = useId();
   const perfectFifthLegendId = useId();
   const [showRectangleAndStack, setShowRectangleAndStack] = useState(initialUrl.shapes ?? true);
   const [showIntervalLabels, setShowIntervalLabels] = useState(initialUrl.labels ?? true);
@@ -219,12 +184,6 @@ function ClassicBoxShapes({
     showProgressions, arpeggioColorsOnly, practiceOrdering, twoColumns,
     singleTargetToneState, pinchTargets, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
-  const circleSelectorRef = useRef<HTMLDivElement | null>(null);
-  const scaleFamilyOptions = useMemo(
-    () => getBoxScaleFamilyOptions().filter((option) => option.value === 'major' || option.value === 'pentatonic').reverse(),
-    []
-  );
-
   const majorCenterKey = useMemo(
     () => (
       tonalCenterMode === 'major'
@@ -254,12 +213,8 @@ function ClassicBoxShapes({
       : null,
     [scaleFamily, selectedSkeletonMode, minorCenterKey, minorModeIndex, rootFollowsMode]
   );
-  // Keep the selected minor/major pair stable when switching modes. Only the
-  // derived parent moves to supply the pitches for a parallel mode.
   const parallelMode = rootFollowsMode ? null : minorMode;
-  const selectKey = useCallback((key: string) => {
-    onSelectedMajorKeyChange(parallelMode?.hasMajorTriad ? getRelativeMinorKeyFromMajor(key) : key);
-  }, [onSelectedMajorKeyChange, parallelMode]);
+  const selectKey = onSelectedMajorKeyChange;
   // The mode's parent owns the entire fingering, including both targets.
   // The modal tonic only determines the labels, halos and harmony.
   const effectiveScaleKey = minorMode?.parentKey
@@ -383,7 +338,7 @@ function ClassicBoxShapes({
 
   const scaleName = minorMode?.name ?? (selectedSkeletonMode ? 'Minor variants' : minorDefinition?.label)
     ?? (tonalCenterMode === 'major' ? 'Major Pentatonic' : 'Minor Pentatonic');
-  const scaleFamilyLabel = `${scaleName} (5 boxes)`;
+
 
   // Progression recipes describe parallel modes, so transpose the recipe to the modal tonic.
   const progressionRootKey = fretboardMode?.rootName ?? tonalCenterKey;
@@ -400,6 +355,7 @@ function ClassicBoxShapes({
     ? progressionTonalCenter === 'minor' ? progressionRootKey : getRelativeMinorKeyFromMajor(progressionRootKey)
     : minorCenterKey;
 
+  const diatonicTonics = getMajorScaleNotes(majorCenterKey);
   const activeModeName = legacyMode !== 'off' ? getHexatonicModeDisplayLabel(legacyMode) : scaleName;
   const extraLabels = visibleTargetTones.filter(tone => !tone.fromMode).map(tone =>
     CHROMATIC_DEGREE_LABELS[tone.intervalFromTonalCenter].replace('b', '♭'));
@@ -498,7 +454,8 @@ function ClassicBoxShapes({
     }
 
     if (nextFamily === 'major' && tonalCenterMode !== 'major') {
-      handleTonalCenterChange('major');
+      if (rootFollowsMode) handleTonalCenterChange('major');
+      else onSelectedMajorKeyChange(progressionRootKey);
     }
     if (isMinorScaleFamily(nextFamily) && tonalCenterMode !== 'minor') {
       handleTonalCenterChange('minor');
@@ -527,24 +484,17 @@ function ClassicBoxShapes({
   }, [hexatonicMode, handleTonalCenterChange, rootFollowsMode, onSelectedMajorKeyChange, progressionRootKey]);
 
   const selectPinchMode = useCallback((family: PinchFamily, index: number) => {
-    if (!selectedSkeletonMode) handleTonalCenterChange('minor');
+    if (!selectedSkeletonMode) {
+      if (rootFollowsMode) handleTonalCenterChange('minor');
+      else {
+        onSelectedMajorKeyChange(progressionRootKey);
+        setTonalCenterMode('minor');
+      }
+    }
     setHexatonicMode(family);
     setMinorModeIndex(index);
     setPinchTargets([]);
-  }, [selectedSkeletonMode, handleTonalCenterChange]);
-
-  useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (circleSelectorRef.current?.contains(target)) {
-        return;
-      }
-      setIsSettingsOpen(false);
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
+  }, [selectedSkeletonMode, handleTonalCenterChange, rootFollowsMode, onSelectedMajorKeyChange, progressionRootKey]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -575,8 +525,7 @@ function ClassicBoxShapes({
         return;
       }
       if ((key === 'm' || key === 'M') && scaleFamily === 'pentatonic') {
-        // Select a parallel mode directly; the center control follows without
-        // converting the tonic to its relative major or minor.
+        // Change the mode while keeping the sounding tonic.
         onSelectedMajorKeyChange(progressionRootKey);
         setTonalCenterMode(key === 'm' ? 'minor' : 'major');
         setHexatonicMode(key === 'm' ? 'aeolian' : 'ionian');
@@ -620,305 +569,69 @@ function ClassicBoxShapes({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [selectKey, selectPinchMode, selectedSkeletonMode, scaleFamily, isMinorFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection, handleTonalCenterChange]);
 
-  const title = `${selectedSkeletonMode ? selectionLabel : tonalCenterKey + ' ' + scaleName} - 5 Box Shapes`;
+  const title = selectedSkeletonMode ? selectionLabel : fretboardMode
+    ? `${progressionRootKey} ${activeModeName}` : `${tonalCenterKey} ${scaleName}`;
 
   return (
     <div className="w-full bg-slate-900 min-h-screen">
       <div className="mx-auto max-w-[1860px] px-4 py-4 xl:px-6">
         <div className="space-y-4">
-          <div className="text-center">
-            <h1 className="px-2 text-2xl font-bold leading-tight text-white sm:text-3xl">{title}</h1>
-          </div>
-
-          <div ref={circleSelectorRef} className="relative z-40 mx-auto w-full max-w-[970px]">
-            <div className="overflow-x-auto">
-              <CircleOfFifthsSelector
-                selectedKey={parallelMode?.rootName ?? selectedMajorKey}
-                rootPitchClass={fretboardMode ? displayRootPitchClass : undefined}
-                onSelectKey={selectKey}
-                showSettingsButton
-                isSettingsOpen={isSettingsOpen}
-                onSettingsToggle={() => setIsSettingsOpen((current) => !current)}
-              />
-            </div>
-            <p className="mt-1 text-center text-[11px] text-slate-500 sm:hidden">
-              Swipe sideways to choose from all twelve keys.
+          <BoxViewHeader title={`${title} - 5 Box Shapes`} selectedKey={parallelMode?.rootName ?? selectedMajorKey}
+            rootPitchClass={fretboardMode ? displayRootPitchClass : undefined} onSelectKey={selectKey}>
+            <DisplaySwitch label="Show rectangle + stack" checked={showRectangleAndStack} onChange={setShowRectangleAndStack} />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Learn the shapes with{' '}
+              <a
+                href="https://fretscience.com/start"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary-600 underline underline-offset-2 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              >
+                Fret Science&apos;s free ebook
+              </a>
             </p>
 
-            {isSettingsOpen && (
-              <div className="absolute top-24 right-0 z-50 w-64 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700">
-                <div className="px-3 py-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-500">
-                    Display
-                  </p>
-                </div>
+            <DisplaySwitch label="Show root halos" checked={showRootHalos} onChange={setShowRootHalos} />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Root ring highlights
+            </p>
 
-                <div className="border-t border-slate-200 dark:border-slate-700 px-3 py-2">
-                  <div
-                    onClick={() => setShowRectangleAndStack((current) => !current)}
-                    className="flex items-center gap-3 cursor-pointer py-1"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: showRectangleAndStack ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: showRectangleAndStack ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease',
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Show rectangle + stack
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Learn the shapes with{' '}
-                    <a
-                      href="https://fretscience.com/start"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary-600 underline underline-offset-2 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
-                    >
-                      Fret Science&apos;s free ebook
-                    </a>
-                  </p>
+            <DisplaySwitch label="Show interval labels" checked={showIntervalLabels} onChange={setShowIntervalLabels} />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Relative to the fretboard tonic
+            </p>
 
-                  <div
-                    onClick={() => setShowRootHalos((current) => !current)}
-                    className="mt-2 flex items-center gap-3 cursor-pointer py-1"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: showRootHalos ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: showRootHalos ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease',
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Show root halos
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Root ring highlights
-                  </p>
-
-                  <div
-                    onClick={() => setShowIntervalLabels((current) => !current)}
-                    className="mt-2 flex items-center gap-3 cursor-pointer py-1"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: showIntervalLabels ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: showIntervalLabels ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease',
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Show interval labels
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Relative to the fretboard tonic
-                  </p>
-
-                  {scaleFamily !== 'major' && (
-                    <DisplaySwitch label="Show position labels" checked={showPositionLabels} onChange={setShowPositionLabels} />
-                  )}
-                  {scaleFamily === 'pentatonic' && (
-                    <>
-                      <DisplaySwitch label="Arpeggio colors only (')" checked={arpeggioColorsOnly} onChange={setArpeggioColorsOnly} />
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        Keep arpeggio notes in color; show other notes and shape overlays in black and white.
-                      </p>
-                    </>
-                  )}
-
-                  <div
-                    onClick={() => setShowNotesFromOtherPositions((current) => !current)}
-                    className="mt-2 flex items-center gap-3 cursor-pointer py-1"
-                  >
-                    <div className="relative flex-shrink-0" style={{ width: '36px', height: '20px' }}>
-                      <div
-                        className="absolute inset-0 rounded-full transition-colors"
-                        style={{ backgroundColor: showNotesFromOtherPositions ? '#34C759' : '#E5E7EB' }}
-                      />
-                      <div
-                        className="absolute bg-white rounded-full shadow-sm pointer-events-none"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          left: '2px',
-                          top: '2px',
-                          transform: showNotesFromOtherPositions ? 'translateX(16px)' : 'translateX(0)',
-                          transition: 'transform 0.2s ease',
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-700 dark:text-slate-300 select-none">
-                      Show notes from other positions
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Faint scale notes from the other displayed boxes
-                  </p>
-                </div>
-              </div>
+            {scaleFamily !== 'major' && (
+              <DisplaySwitch label="Show position labels" checked={showPositionLabels} onChange={setShowPositionLabels} />
             )}
-          </div>
-
-          <section
-            className={`relative mx-auto w-full max-w-[1320px] rounded-xl bg-slate-900/45 shadow-lg ring-1 ring-white/10 backdrop-blur-sm ${showBoxControls ? 'p-4 pt-10' : 'h-10'}`}
-          >
-            <button
-              type="button"
-              aria-expanded={showBoxControls}
-              aria-controls={boxControlsId}
-              aria-label={showBoxControls ? 'Hide box controls' : 'Show box controls'}
-              title={showBoxControls ? 'Hide box controls' : 'Show box controls'}
-              onClick={() => setShowBoxControls(current => !current)}
-              className="absolute right-1 top-0 flex h-10 items-center gap-2 rounded-md px-3 text-xs text-slate-300 hover:bg-slate-700/60 focus-visible:outline focus-visible:outline-sky-400"
-            >
-              {!showBoxControls && <span>Show box controls</span>}
-              <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-4 w-4 ${showBoxControls ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            <div id={boxControlsId} hidden={!showBoxControls}>
-            <div className={`grid gap-4 lg:items-start ${scaleFamily === 'pentatonic'
-              ? 'sm:grid-cols-2 min-[1160px]:grid-cols-4'
-              : 'lg:grid-cols-3'}`}>
-              <div className="flex flex-col items-center text-center">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Tonal Center
+            {scaleFamily === 'pentatonic' && (
+              <>
+                <DisplaySwitch label="Arpeggio colors only (')" checked={arpeggioColorsOnly} onChange={setArpeggioColorsOnly} />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Keep arpeggio notes in color; show other notes and shape overlays in black and white.
                 </p>
-                {parallelMode ? (
-                  <p className="text-lg font-semibold text-white">{parallelMode.rootName} {parallelMode.name}</p>
-                ) : isMinorFamily ? (
-                  <p className="text-lg font-semibold text-white">{minorCenterKey} minor</p>
-                ) : <div className={SEGMENT_WRAPPER_CLASS}>
-                  <button
-                    type="button"
-                    onClick={() => handleTonalCenterChange('minor')}
-                    aria-pressed={tonalCenterMode === 'minor'}
-                    aria-keyshortcuts={scaleFamily === 'pentatonic' ? 'Control+m' : undefined}
-                    className={getSegmentButtonClass(tonalCenterMode === 'minor')}
-                  >
-                    Minor
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTonalCenterChange('major')}
-                    aria-pressed={tonalCenterMode === 'major'}
-                    aria-keyshortcuts={scaleFamily === 'pentatonic' ? 'Control+Shift+m' : undefined}
-                    className={getSegmentButtonClass(tonalCenterMode === 'major')}
-                  >
-                    Major
-                  </button>
-                </div>}
-                <p className="mt-1 text-xs text-slate-400">
-                  {isMinorFamily && !parallelMode ? 'Circle selects the minor tonic' : `Relative pair: ${minorCenterKey} minor / ${majorCenterKey} major`}
-                </p>
-                {scaleFamily === 'pentatonic' && <p className="mt-1 text-xs text-slate-400">
-                  Same tonic: m for minor (Aeolian), Shift+M for major (Ionian).
-                </p>}
-                {scaleFamily === 'pentatonic' && !isMinorFamily && <p className="mt-1 text-xs text-slate-400">
-                  Relative pair: Ctrl+M for minor, Ctrl+Shift+M for major. Keeps the heptatonic selection.
-                </p>}
-              </div>
+              </>
+            )}
 
+            <DisplaySwitch label="Show notes from other positions" checked={showNotesFromOtherPositions} onChange={setShowNotesFromOtherPositions} />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Faint scale notes from the other displayed boxes
+            </p>
+          </BoxViewHeader>
+
+          <BoxControls>
+            <div className={`grid gap-4 lg:items-start ${scaleFamily === 'pentatonic' ? 'md:grid-cols-3' : 'sm:grid-cols-2'}`}>
               {scaleFamily === 'pentatonic' && (
-                <div className="flex flex-col items-center text-center">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Mode Relationship
-                  </p>
-                  <div role="group" aria-label="Mode relationship" className={SEGMENT_WRAPPER_CLASS}>
-                    {[
-                      { label: 'Relative', follows: true },
-                      { label: 'Parallel', follows: false },
-                    ].map(({ label, follows }) => (
-                      <button key={label} type="button"
-                        aria-pressed={rootFollowsMode === follows}
-                        onClick={() => {
-                          if (rootFollowsMode === follows) return;
-                          setRootFollowsMode(follows);
-                          setPinchTargets([]);
-                        }}
-                        className={getSegmentButtonClass(rootFollowsMode === follows)}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {rootFollowsMode ? 'Fixed shapes · changing modal tonic' : selectedSkeletonMode
-                      ? 'Fixed key pair · changing parent scale' : 'Fixed tonic · changing parent scale'}
-                  </p>
-                </div>
+                <ModeRelationshipControl relative={rootFollowsMode} onChange={follows => {
+                  if (rootFollowsMode === follows) return;
+                  setRootFollowsMode(follows);
+                  setPinchTargets([]);
+                }}>
+                  {rootFollowsMode ? 'Fixed shapes · changing modal tonic' : 'Fixed tonic · changing parent scale'}
+                </ModeRelationshipControl>
               )}
-
-              <div className="flex flex-col items-center text-center">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Box Family
-                </p>
-                <div className={SEGMENT_WRAPPER_CLASS}>
-                  {scaleFamilyOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => handleScaleFamilyChange(option.value)}
-                      aria-pressed={option.value === scaleFamily}
-                      className={getSegmentButtonClass(option.value === scaleFamily)}
-                    >
-                      {option.value === 'major' ? 'Skeletons (5)' : option.value === 'pentatonic' ? 'Pentatonic (5)' : option.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-1 text-xs text-slate-400">{scaleFamilyLabel}</p>
-              </div>
-
-              <div className="flex flex-col items-center text-center">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Chords
-                </p>
-                <div className={SEGMENT_WRAPPER_CLASS}>
-                  <button
-                    type="button"
-                    aria-pressed={showProgressions}
-                    onClick={() => setShowProgressions(current => !current)}
-                    className={getSegmentButtonClass(showProgressions)}
-                  >
-                    Chord Progressions
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">Chords follow the notes on the boards.</p>
-              </div>
+              <BoxFamilyControl family={scaleFamily} onChange={handleScaleFamilyChange} />
+              <ChordProgressionsControl open={showProgressions} onToggle={() => setShowProgressions(current => !current)} />
             </div>
 
             {minorDefinition && scaleFamily !== 'pentatonic' && (
@@ -950,7 +663,7 @@ function ClassicBoxShapes({
                   <div className={`${SEGMENT_WRAPPER_CLASS} max-sm:grid max-sm:grid-cols-2 [&>button]:max-sm:px-2`}>
                     <button type="button" aria-pressed={!selectedSkeletonMode}
                       onClick={() => { if (selectedSkeletonMode) setHexatonicMode('off'); }}
-                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Pentatonic</button>
+                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Ordinary pentatonic</button>
                     <button type="button" aria-pressed={!!selectedSkeletonMode}
                       onClick={() => { if (!selectedSkeletonMode) selectPinchMode('harmonic-minor', -1); }}
                       className={getSegmentButtonClass(!!selectedSkeletonMode)}>Minor variants</button>
@@ -985,7 +698,10 @@ function ClassicBoxShapes({
                       </button>
                       {HEXATONIC_MODE_OPTIONS.map((modeOption, index) => {
                         const isActive = hexatonicMode === modeOption.id;
-                        const hasPerfectFifth = MAJOR_MODE_DEFINITIONS[index].intervals.some(interval => interval === 7);
+                        const intervals = MAJOR_MODE_DEFINITIONS[index].intervals;
+                        const hasPerfectFifth = intervals[4] === 7;
+                        const tonic = rootFollowsMode ? diatonicTonics[index] : progressionRootKey;
+                        const accent = getModeAccent(tonic, index, intervals);
                         return (
                           <button
                             key={modeOption.id}
@@ -995,9 +711,9 @@ function ClassicBoxShapes({
                             aria-keyshortcuts={String(index + 1)}
                             className={`${getSegmentButtonClass(isActive)}${hasPerfectFifth ? ' ' + modeButtonStyles.perfectFifth : ''}`}
                             aria-describedby={hasPerfectFifth ? perfectFifthLegendId : undefined}
-                            title={useRelativeMode ? `${modeOption.label} from ${majorCenterKey} major` : modeOption.description}
+                            title={`${tonic} ${modeOption.label} · ${accent.numeral} · ${accent.chord} triad`}
                           >
-                            {modeOption.label}
+                            <ModeAccent accent={accent} />{modeOption.label}
                           </button>
                         );
                       })}
@@ -1121,8 +837,7 @@ function ClassicBoxShapes({
                     Each position stays fixed. Roots at the edge may have just one shape.
                   </p>}
                 </div>}
-            </div>
-          </section>
+          </BoxControls>
 
           <div className="relative mx-auto max-w-[1260px]">
             <div className="min-w-0">

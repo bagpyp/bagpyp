@@ -1,4 +1,4 @@
-import { getPitchClass, getRelativeMajorKeyFromMinor } from '@/lib/guitar/box-shapes';
+import { getPitchClass } from '@/lib/guitar/box-shapes';
 import { getMinorMode } from '@/lib/guitar/minor-modes';
 import { getMinorScaleDefinition } from '@/lib/guitar/minor-scales';
 import { chordNotesFromSymbol, parseChordSequence } from '@/lib/guitar/chord-symbols';
@@ -28,11 +28,10 @@ it('rotates the parent scale while preserving its seven pitch classes', () => {
   }
 });
 
-it.each(families)('transposes %s boxes to the tonic triad’s side of every relative pair', (family) => {
-  const majorModes = ['Phrygian Dominant', 'Lydian ♯2', 'Lydian Dominant', 'Mixolydian ♭6'];
+it.each(families)('holds the selected tonic across all seven parallel %s modes', (family) => {
   for (const key of keys) for (let index = 0; index < 7; index++) {
     const mode = getMinorMode(family, key, index, { rootFollowsMode: false });
-    const tonic = majorModes.includes(mode.name) ? getRelativeMajorKeyFromMinor(key) : key;
+    const tonic = key;
     expect(mode.rootName).toBe(tonic);
     expect(mode.rootPitchClass).toBe(getPitchClass(tonic));
     const parent = getMinorMode(family, mode.parentKey, index);

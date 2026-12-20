@@ -29,7 +29,9 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ### Minor scales in Box Shapes
 
-In **Box Shapes → Pentatonic (5)**, choose **Ordinary pentatonic** or **Middle pinch**. Ordinary pentatonic contains the seven diatonic modes. Middle pinch shares one raised-seventh skeleton across the harmonic and melodic minor rows, each with seven modes. **Off** shows the five-note skeleton. Selecting a mode adds both target tones to show all seven notes. An emerald outline identifies modes containing a perfect fifth.
+In **Box Shapes → Pentatonic**, choose **Ordinary pentatonic** or **Minor variants**. Ordinary pentatonic contains the seven diatonic modes. Middle pinch shares one raised-seventh skeleton across the harmonic and melodic minor rows, each with seven modes. **Off** shows the five-note skeleton. Selecting a mode adds both target tones to show all seven notes. An emerald outline identifies modes containing a perfect fifth.
+
+For a plain major or minor pentatonic, select **Ionian** or **Aeolian**, then **Off**. The heading shows the current tonic and scale. In ordinary pentatonic, **m** and **Shift+M** select Aeolian and Ionian on the sounding tonic. **Ctrl+M** and **Ctrl+Shift+M** switch between the relative minor and major centers while keeping the mode selection.
 
 The **Arpeggio colors only (')** display setting keeps the selected mode's arpeggio notes colored and shows other notes and shape overlays in black and white. The fretboard wood, strings, and inlays keep their normal colors. Press apostrophe to toggle the setting; all notes remain visible.
 
@@ -41,7 +43,7 @@ The **Arpeggio colors only (')** display setting keeps the selected mode's arpeg
 
 In **Relative** practice, the circle of fifths selects the parent minor tonic. Switching modes keeps the parent scale and box geometry fixed. The tonic and degree labels rotate. For example, A melodic minor gives B Dorian ♭2.
 
-In **Parallel** practice, switching modes keeps a relative minor/major pair. A major tonic triad selects the major key. Minor, diminished and augmented triads select the minor key. For E minor / G major, Phrygian Dominant, Lydian ♯2, Lydian Dominant and Mixolydian ♭6 use G. The other ten modes use E. The fretboard, arpeggio colors and practice chords use the parent scale that supplies the selected mode. For example, A Dorian ♭2 uses G melodic minor.
+In **Parallel** practice, every mode uses the selected tonic. The numeral on each mode shows its degree in its parent scale. Its underline uses the fretboard color of the modal tonic. Uppercase and lowercase indicate major and minor tonic triads, with ° for diminished and + for augmented.
 
 In middle-pinch parallel practice, the five intact shapes transpose to the selected mode’s minor parent. For example, C Phrygian Dominant uses F harmonic minor. Amber rings mark the parent’s raised seventh. A target that would fall below the nut moves to the adjacent lower string at the same pitch, where playable.
 

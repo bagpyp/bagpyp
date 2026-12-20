@@ -56,7 +56,8 @@ function BoxShapesWithKey({ initialMinorKey }: { initialMinorKey: string }) {
 
 function renderMinorBoxes(initialMinorKey: string) {
   render(<BoxShapesWithKey initialMinorKey={initialMinorKey} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Minor' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
 }
 
 function firstBox() {
@@ -78,8 +79,8 @@ describe('pentatonic box target positions', () => {
       expect(targetPositions).toContainEqual([3, 1]);
       expect(screen.getByRole('heading', {
         name: mode === 'Ionian'
-          ? 'A Major Pentatonic - 5 Box Shapes'
-          : 'F# Minor Pentatonic - 5 Box Shapes',
+          ? 'A Ionian - 5 Box Shapes'
+          : 'F# Aeolian - 5 Box Shapes',
       })).toBeInTheDocument();
     }
   );
@@ -168,7 +169,10 @@ describe('pentatonic box arpeggio colors', () => {
     { name: 'E minor', minor: true, chord: [4, 7, 11] },
   ])('colors the $name arpeggio without removing any notes', ({ minor, chord }) => {
     render(<BoxShapesWithKey initialMinorKey="E" />);
-    if (minor) fireEvent.click(button('Minor'));
+    if (minor) {
+      fireEvent.click(button('Aeolian'));
+      fireEvent.click(button('Off'));
+    }
 
     const original = boxPatterns();
     expect(original).toHaveLength(5);
@@ -260,7 +264,7 @@ describe('pentatonic box arpeggio colors', () => {
   it.each([
     { parent: 'Harmonic Minor', mode: 'Phrygian Dominant', root: 11, chord: [11, 3, 6] },
     { parent: 'Melodic Minor', mode: 'Lydian Dominant', root: 9, chord: [9, 1, 4] },
-  ])('switches $mode to the paired major tonic and back with Relative and Parallel', ({ parent, mode, root, chord }) => {
+  ])('switches $mode to the selected E tonic and back with Relative and Parallel', ({ parent, mode, root, chord }) => {
     renderMinorBoxes('E');
     fireEvent.click(button('Minor variants'));
     fireEvent.click(button(parent));
@@ -271,16 +275,16 @@ describe('pentatonic box arpeggio colors', () => {
     fireEvent.click(arpeggioSwitch());
     fireEvent.click(button('Parallel'));
 
-    expect(screen.getByRole('heading', { name: `G ${mode} - 5 Box Shapes` })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: `E ${mode} - 5 Box Shapes` })).toBeInTheDocument();
     expect(button(mode)).toHaveAttribute('aria-pressed', 'true');
     for (const box of screen.getAllByTestId('box')) {
-      expect(box.dataset.root).toBe('7');
+      expect(box.dataset.root).toBe('4');
       const labels = JSON.parse(box.dataset.labels!);
-      expect(labels[7]).toBe('1');
-      expect(labels[11]).toBe('3');
-      expect(labels[5]).toBe('♭7');
+      expect(labels[4]).toBe('1');
+      expect(labels[8]).toBe('3');
+      expect(labels[2]).toBe('♭7');
     }
-    expect(colorPitchClasses()).toEqual([7, 11, 2]);
+    expect(colorPitchClasses()).toEqual([4, 8, 11]);
     expect(boxPatterns()).not.toEqual(original);
 
     fireEvent.click(button('Relative'));

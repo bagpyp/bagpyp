@@ -1,5 +1,6 @@
 import { HEXATONIC_MODE_OPTIONS, SINGLE_TARGET_TONE_IDS, type SingleTargetToneId } from './target-tones';
-import { MINOR_MODE_NAMES } from './minor-modes';
+import { getRelativeMajorKeyFromMinor, getRelativeMinorKeyFromMajor } from './box-shapes';
+import { getMinorMode, MINOR_MODE_NAMES } from './minor-modes';
 
 export type BoxParent = 'diatonic' | 'harmonic-minor' | 'melodic-minor';
 
@@ -32,6 +33,13 @@ export function minorModeSlug(name: string): string {
 
 export function getMinorModeIndex(parent: Exclude<BoxParent, 'diatonic'>, slug: string): number {
   return MINOR_MODE_NAMES[parent].findIndex((name) => minorModeSlug(name) === slug);
+}
+
+// Shared links encode parallel minor variants using the minor side of a key pair.
+function usesRelativeMinorUrlKey(view: Partial<BoxViewUrlState>) {
+  if (view.rootFollowsMode !== false || !view.mode || !view.parent || view.parent === 'diatonic') return false;
+  const index = getMinorModeIndex(view.parent, view.mode);
+  return index >= 0 && getMinorMode(view.parent, 'C', index).hasMajorTriad;
 }
 
 export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
@@ -68,12 +76,14 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   view.halos = query.get('halos') !== '0';
   view.rootFollowsMode = query.get('root-follows-mode') !== '0';
   view.otherPositions = query.get('other-positions') === '1';
+  if (usesRelativeMinorUrlKey(view)) view.key = getRelativeMajorKeyFromMinor(view.key ?? 'G');
   return view;
 }
 
 export function writeBoxViewUrl(state: BoxViewUrlState): string {
   const query = new URLSearchParams();
-  if (state.key !== 'G') query.set('key', state.key);
+  const key = usesRelativeMinorUrlKey(state) ? getRelativeMinorKeyFromMajor(state.key) : state.key;
+  if (key !== 'G') query.set('key', key);
   if (state.center === 'minor') query.set('center', 'minor');
   if (state.parent !== 'diatonic') query.set('parent', state.parent);
   if (state.mode !== 'off' || state.parent !== 'diatonic') query.set('mode', state.mode);

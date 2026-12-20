@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import BoxShapes from '@/components/BoxShapes';
 import GuitarWorkbench from '@/components/GuitarWorkbench';
 import { generateBoxShapePatterns, getDisplayOrderedBoxPatterns, getPitchClass, type BoxScaleFamily } from '@/lib/guitar/box-shapes';
@@ -70,7 +70,7 @@ it('offers Relative and Parallel directly and restores the selection from a shar
     expect(screen.getByRole('heading', { name: 'C Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
     fireEvent.click(relative);
     expect(relative).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { name: 'E Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'G Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
     expect(window.location.search).not.toContain('root-follows-mode=0');
     fireEvent.click(parallel);
     expect(parallel).toHaveAttribute('aria-pressed', 'true');
@@ -79,6 +79,28 @@ it('offers Relative and Parallel directly and restores the selection from a shar
   } finally {
     window.history.replaceState(null, '', '/');
   }
+});
+
+it('underlines each parent-degree numeral with its modal tonic color across both pentatonic families', () => {
+  render(<Workbench initialKey="G" />);
+  const button = (name: string) => screen.getByRole('button', { name });
+  const accent = (mode: string, numeral: string, color: string) =>
+    expect(within(button(mode)).getByText(numeral)).toHaveStyle({ '--tonic-color': color });
+
+  accent('Ionian', 'I', '#f97316');
+  accent('Dorian', 'ii', '#84cc16');
+  accent('Lydian', 'IV', '#ef4444');
+  accent('Locrian', 'vii°', '#3b82f6');
+  fireEvent.click(button('Parallel'));
+  accent('Lydian', 'IV', '#f97316');
+  accent('Locrian', 'vii°', '#f97316');
+  fireEvent.click(button('Minor variants'));
+  accent('Harmonic Minor', 'i', '#f97316');
+  accent('Lydian Augmented', 'III+', '#f97316');
+  fireEvent.click(button('Lydian Augmented'));
+  expect(screen.getAllByTestId('box')[0]).toHaveAttribute('data-root', '7');
+  fireEvent.click(button('Relative'));
+  accent('Lydian Augmented', 'III+', '#ec4899');
 });
 
 it('accentuates exactly the modes with a perfect fifth and keeps every mode selectable', () => {
@@ -118,7 +140,7 @@ it.each([false, true])('switches between C minor and C major with m/M, with root
     fireEvent.keyDown(document, { key: 'M', shiftKey: true });
     expectScale([0, 2, 4, 5, 7, 9, 11], 0);
     expect(screen.getByRole('button', { name: 'Ionian' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Major', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'C Ionian - 5 Box Shapes' })).toBeInTheDocument();
     expect(window.location.search).toContain('key=C&mode=ionian');
     expect(new URLSearchParams(window.location.search).has('center')).toBe(false); // Major is the URL default.
     expect(window.location.search).toContain('arpeggio-colors=1');
@@ -129,7 +151,7 @@ it.each([false, true])('switches between C minor and C major with m/M, with root
     fireEvent.keyDown(document, { key: 'm' });
     expectScale([0, 2, 3, 5, 7, 8, 10], 0);
     expect(screen.getByRole('button', { name: 'Aeolian' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Minor', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'C Aeolian - 5 Box Shapes' })).toBeInTheDocument();
     expect(window.location.search).toContain('key=C&center=minor&mode=aeolian');
 
     fireEvent.keyDown(document, { key: 'M', ctrlKey: true });
@@ -141,8 +163,7 @@ it.each([false, true])('switches between C minor and C major with m/M, with root
     input.remove();
     expect(window.location.search).toContain('key=C&center=minor&mode=aeolian');
 
-    // The existing tonal-center buttons still select the relative key.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Major', pressed: false })[0]);
+    fireEvent.keyDown(document, { key: 'M', ctrlKey: true, shiftKey: true });
     expect(new URLSearchParams(window.location.search).get('key')).toBe('Eb');
     expect(new URLSearchParams(window.location.search).has('center')).toBe(false);
   } finally {
@@ -240,7 +261,7 @@ it('ignores Ctrl+M shortcuts in editors, with other command modifiers, and outsi
     }
   }
   expectScale([0, 2, 4, 7, 9], 7);
-  expect(screen.getByRole('button', { name: 'Major', pressed: true })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Major|Minor)$/ })).not.toBeInTheDocument();
   unmount();
 
   render(<Workbench initialFamily="major" initialKey="G" />);
@@ -337,7 +358,7 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   selectPinchParent('Melodic Minor');
   expect(screen.getByRole('button', { name: /^Melodic Minor$/ })).toHaveAttribute('aria-pressed', 'true');
   expectScale([0, 2, 3, 5, 7, 9, 11]);
-  fireEvent.click(screen.getByRole('button', { name: 'Pentatonic' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ordinary pentatonic' }));
   fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
   expectScale([0, 2, 3, 5, 7, 8, 10]);
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
@@ -468,7 +489,7 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
   fireEvent.click(screen.getByRole('button', { name: 'Target tones' }));
   expectScale([0, 3, 5, 7, 11]);
   expect(baseGeometry()).toEqual(originalOverlays);
-  fireEvent.click(screen.getByRole('button', { name: 'Pentatonic (5)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pentatonic' }));
   selectPinchParent('Melodic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Lydian Dominant' }));
   expect(screen.getByRole('heading', { name: 'D Lydian Dominant - 5 Box Shapes' })).toBeInTheDocument();
@@ -547,18 +568,18 @@ it('restores the key, parent, and full mode from a shareable URL', () => {
 });
 
 it.each([
-  { family: 'harmonic-minor', button: 'Harmonic Minor', roots: 'EEEEGGE', parents: ['E', 'D', 'C#', 'B', 'C', 'B', 'F'] },
-  { family: 'melodic-minor', button: 'Melodic Minor', roots: 'EEEGGEE', parents: ['E', 'D', 'C#', 'D', 'C', 'G', 'F'] },
-] as const)('keeps the E/G pair and moves intact $family boxes to each parent with root following off', ({ family, button, roots, parents }) => {
+  { family: 'harmonic-minor', button: 'Harmonic Minor', parents: ['G', 'F', 'E', 'D', 'C', 'B', 'Ab'] },
+  { family: 'melodic-minor', button: 'Melodic Minor', parents: ['G', 'F', 'E', 'D', 'C', 'Bb', 'Ab'] },
+] as const)('holds G through every parallel $family mode and moves its boxes to the matching parent', ({ family, button, parents }) => {
   render(<Workbench initialKey="G" />);
   fireEvent.click(screen.getByRole('button', { name: 'Parallel' }));
   selectPinchParent(button);
   fireEvent.click(screen.getByRole('button', { name: 'Chord Progressions' }));
   MINOR_MODE_NAMES[family].forEach((name, index) => {
     fireEvent.click(screen.getByRole('button', { name }));
-    const root = roots[index];
+    const root = 'G';
     expect(screen.getByRole('heading', { name: `${root} ${name} - 5 Box Shapes` })).toBeInTheDocument();
-    expectScale(getMinorMode(family, 'E', index).intervals, root === 'E' ? 4 : 7);
+    expectScale(getMinorMode(family, 'G', index).intervals, 7);
     const expected = getDisplayOrderedBoxPatterns(generateBoxShapePatterns(parents[index], family), family);
     expect(screen.getAllByTestId('box').map(box => JSON.parse(box.dataset.pattern!)))
       .toEqual(expected.map(box => box.pattern));
@@ -567,10 +588,10 @@ it.each([
     expect(panel.textContent).toMatch(new RegExp(`^${root}`));
   });
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
-  expectScale([0, 3, 5, 7, 11], 4);
+  expectScale([0, 3, 5, 7, 11], 7);
 });
 
-it('keeps the chosen key on the active side of the pair for both circle clicks and keyboard shortcuts', () => {
+it('holds the chosen tonic for both circle clicks and keyboard shortcuts', () => {
   render(<Workbench initialKey="G" />);
   const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
   selectPinchParent('Harmonic Minor');
@@ -579,12 +600,12 @@ it('keeps the chosen key on the active side of the pair for both circle clicks a
   click('Choose F#');
   expectScale([0, 1, 4, 5, 7, 8, 10], 6);
   click('Locrian ♮6');
-  expectScale([0, 1, 3, 5, 6, 9, 10], 3);
+  expectScale([0, 1, 3, 5, 6, 9, 10], 6);
   click('Lydian ♯2');
   fireEvent.keyDown(document, { key: 'g' });
   expectScale([0, 3, 4, 6, 7, 9, 11], 7);
   selectPinchParent('Melodic Minor');
-  expectScale([0, 2, 3, 5, 7, 9, 11], 4);
+  expectScale([0, 2, 3, 5, 7, 9, 11], 7);
 });
 
 it('keeps the F middle pinch intact between C Phrygian Dominant and C Mixolydian ♭6', () => {

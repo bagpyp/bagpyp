@@ -20,6 +20,13 @@ interface CircleOfFifthsSelectorProps {
   onPracticeToggle?: () => void;
 }
 
+function activateButton(event: React.KeyboardEvent<SVGGElement>, activate: () => void) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    activate();
+  }
+}
+
 export default function CircleOfFifthsSelector({
   selectedKey,
   rootPitchClass,
@@ -59,7 +66,8 @@ export default function CircleOfFifthsSelector({
         const auxLabel = getAuxLabel?.(key);
 
         return (
-          <g key={key}>
+          <g key={key} role="button" tabIndex={0} aria-label={`Select key ${key}`} aria-pressed={isSelected}
+            onClick={() => onSelectKey(key)} onKeyDown={event => activateButton(event, () => onSelectKey(key))}>
             {hasRootHalo && (
               <g pointerEvents="none">
                 <circle
@@ -118,7 +126,6 @@ export default function CircleOfFifthsSelector({
               stroke={isSelected && !hasRootHalo ? '#e2e8f0' : undefined}
               strokeWidth={isSelected && !hasRootHalo ? 2 : undefined}
               style={{ cursor: 'pointer' }}
-              onClick={() => onSelectKey(key)}
             />
 
             <text
@@ -138,7 +145,8 @@ export default function CircleOfFifthsSelector({
       })}
 
       {showSettingsButton && onSettingsToggle && (
-        <g onClick={onSettingsToggle} style={{ cursor: 'pointer' }}>
+        <g role="button" tabIndex={0} aria-label="Display settings" aria-expanded={isSettingsOpen}
+          onClick={onSettingsToggle} onKeyDown={event => activateButton(event, onSettingsToggle)} style={{ cursor: 'pointer' }}>
           <circle
             cx={905}
             cy={50}

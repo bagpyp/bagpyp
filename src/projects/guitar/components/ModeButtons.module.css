@@ -16,3 +16,12 @@
 .perfectFifth[aria-pressed='true']::after {
   border-color: rgba(167, 243, 208, 0.85);
 }
+
+.numeral {
+  color: color-mix(in srgb, var(--tonic-color) 72%, white);
+  border-color: var(--tonic-color);
+}
+
+button[aria-pressed='true'] .numeral {
+  color: white;
+}

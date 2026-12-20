@@ -69,8 +69,21 @@ it('opens the familiar five G major positions and builds the scale from two opti
   boards().forEach(b => expect(pitches(b)).toEqual(new Set([7, 9, 11, 0, 2, 4])));
   click('7 F♯');
   expect(boards()).toEqual(original);
-  click('Hide controls');
+  click('Hide box controls');
+  expect(screen.queryByRole('group', { name: 'Starting skeletons' })).toBeNull();
+  expect(screen.getByRole('heading', { name: 'G Ionian' })).toBeVisible();
+  click('Show box controls');
   expect(boards()).toEqual(original);
+});
+
+it('shows colored parent degrees for relative skeleton choices and the locked parallel tonic', () => {
+  renderModal();
+  const modeSelect = screen.getByRole('combobox', { name: 'Practice mode' });
+  const lydian = (tonic: string) => within(modeSelect).getByRole('option', { name: `IV · ${tonic} Lydian` });
+  expect(lydian('C')).toHaveStyle({ color: '#ef4444' });
+  expect(group('Modes on this skeleton').getByText('I')).toHaveStyle({ '--tonic-color': '#f97316' });
+  click('Parallel');
+  expect(lydian('G')).toHaveStyle({ color: '#f97316' });
 });
 
 it('keeps the same physical Y dots for G major and E minor with their own triads', () => {
@@ -123,12 +136,12 @@ it('reaches all 18 modes on a frozen X skeleton and also supports a locked tonic
   const original = boards();
   const options = () => within(screen.getByRole('combobox', { name: 'Practice mode' })).getAllByRole('option');
   expect(options()).toHaveLength(18);
-  selectMode('C Lydian ♯2');
+  selectMode('VI · C Lydian ♯2');
   boards().forEach((board, i) => {
     expect(board.shapeOverlays).toEqual(original[i].shapeOverlays);
     expect(pitches(board)).toEqual(new Set([0, 3, 4, 6, 7, 9, 11]));
   });
-  click('Same tonic');
+  click('Parallel');
   expect(options()).toHaveLength(18);
   click('Z · C major');
   expect(screen.getByRole('heading', { name: 'C Mixolydian' })).toBeInTheDocument();

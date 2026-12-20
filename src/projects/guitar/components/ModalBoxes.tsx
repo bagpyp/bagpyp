@@ -1,11 +1,12 @@
 'use client';
 
+import ModeAccent, { getModeAccent } from './ModeAccent';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ChordProgressionsPanel from './ChordProgressionsPanel';
 import { getProgressionsForNotes } from '../lib/progression-recommendations';
-import CircleOfFifthsSelector from './CircleOfFifthsSelector';
+import { BoxControls, BoxFamilyControl, BoxViewHeader, ChordProgressionsControl, CONTROL_LABEL_CLASS, DisplaySwitch, getSegmentButtonClass, ModeRelationshipControl, SEGMENT_WRAPPER_CLASS } from './BoxViewControls';
 import ScalePatternFretboard, { type FretboardMarker } from './ScalePatternFretboard';
-import { getMajorKeyOptions, getNoteName, getPitchClass, normalizeMajorKeyName, type CagedForm } from '../lib/box-shapes';
+import { getNoteName, getPitchClass, normalizeMajorKeyName, type CagedForm } from '../lib/box-shapes';
 import { readBoxViewUrl } from '../lib/box-view-url';
 import { getModalFingerings } from '../lib/modal-fingerings';
 import { DIMENSIONS } from '../lib/fretboard-dimensions';
@@ -61,9 +62,9 @@ function initialPractice(search: string, key: string) {
   return {
     choice, parallel: params.get('lock') === 'tonic', layer: readLayer(params),
     previous: null as { choice: SkeletonChoice; key: string } | null,
-    labels: settings.labels, shapes: settings.shapes, halos: settings.halos,
-    positions: settings.positionLabels, others: settings.otherPositions,
-    progressions: settings.progressions, arpeggio: settings.arpeggioColors, twoColumns: settings.twoColumns,
+    labels: settings.labels ?? true, shapes: settings.shapes ?? true, halos: settings.halos ?? true,
+    positions: settings.positionLabels ?? true, others: settings.otherPositions ?? false,
+    progressions: settings.progressions ?? false, arpeggio: settings.arpeggioColors ?? false, twoColumns: settings.twoColumns ?? false,
   };
 }
 
@@ -93,15 +94,9 @@ function practiceSearch(key: string, practice: Practice) {
   return params.toString();
 }
 
-function buttonClass(active = false) {
-  return `min-h-10 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${active
-    ? 'bg-primary-600 text-white'
-    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'}`;
-}
-
 const SETTINGS = [
-  ['labels', 'Interval labels'], ['halos', 'Root halos'], ['positions', 'Box labels'],
-  ['shapes', 'Rectangle + stack'], ['others', 'Other positions'],
+  ['shapes', 'Show rectangle + stack'], ['halos', 'Show root halos'], ['labels', 'Show interval labels'],
+  ['positions', 'Show position labels'], ['others', 'Show notes from other positions'],
   ['arpeggio', "Arpeggio colors only (')"], ['twoColumns', 'Two columns'],
 ] as const;
 
@@ -242,8 +237,6 @@ export default function ModalBoxes({
     syncUrl && typeof window !== 'undefined' && window.location.pathname === '/projects/guitar/boxes/major'
       ? window.location.search : '', key
   ));
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(true);
   const { choice, parallel, layer, previous } = practice;
   const { mode, primitive, degree } = choice;
   const reference = getReferenceKey(key, choice);
@@ -283,11 +276,6 @@ export default function ModalBoxes({
       update({ choice: next, previous: { choice, key }, layer: nextLayer });
       if (normalizedKey !== key) onSelectKey(normalizedKey);
     } else update({ layer: nextLayer });
-  }
-
-  function selectGrip(start: SkeletonChoice) {
-    const match = parallel && getVoicings(start).find(c => c?.mode === mode);
-    choose(match || start, tonicFor(start), layer === 'skeleton' ? 'skeleton' : 'full');
   }
 
   function toggleDegree(d: number, next = choice) {
@@ -364,153 +352,133 @@ export default function ModalBoxes({
 
   const parent = displayNote(notes[(7 - mode.parentDegree) % 7]);
   const modeName = displayNote(tonic) + ' ' + mode.name;
+  const activeAccent = getModeAccent(tonic, mode.parentDegree, mode.intervals);
+  const mirrorAccent = getModeAccent(key, mirror.parentDegree, mirror.intervals);
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100">
-      <div className="mx-auto max-w-[1860px] px-3 sm:px-5">
-        <div className="mx-auto max-w-[1260px] py-3">
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Box family" className="flex gap-1 rounded-lg bg-slate-950/60 p-1">
-              <button type="button" className={buttonClass()} onClick={onSelectPentatonic}>Pentatonic (5)</button>
-              <button type="button" className={buttonClass(true)} aria-pressed="true">Skeletons (5)</button>
-            </div>
-            <div className="hidden min-w-0 max-w-[800px] flex-1 md:block [&>svg]:min-w-0">
-              <CircleOfFifthsSelector selectedKey={key} onSelectKey={changeKey} rootPitchClass={root}
-                showSettingsButton isSettingsOpen={settingsOpen} onSettingsToggle={() => setSettingsOpen(open => !open)} />
-            </div>
-            <div className="flex gap-1 md:hidden">
-              <select aria-label="Tonic" className={buttonClass()} value={key}
-                onChange={event => changeKey(event.target.value)}>
-                {getMajorKeyOptions().map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    <div className="min-h-screen w-full bg-slate-900 text-slate-100">
+      <div className="mx-auto max-w-[1860px] space-y-4 px-4 py-4 xl:px-6">
+        <BoxViewHeader title={modeName} selectedKey={key} rootPitchClass={root} onSelectKey={changeKey}>
+          {SETTINGS.map(([id, label]) => (
+            <DisplaySwitch key={id} label={label} checked={practice[id]} onChange={checked => update({ [id]: checked })} />
+          ))}
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Drag each neck independently. Double-click to reset. Use A–G for the tonic, 1–6 for the parent degree, ← → for variations, \ to compare, 0 for the skeleton and &#39; for arpeggio colors.</p>
+        </BoxViewHeader>
+
+        <BoxControls>
+          <div className="grid gap-4 text-center sm:grid-cols-2 min-[1160px]:grid-cols-4">
+            <div className="min-w-0">
+              <p className={CONTROL_LABEL_CLASS}>Practice mode</p>
+              <select aria-label="Practice mode" className={`${getSegmentButtonClass()} max-w-full border-b-2`}
+                style={{ borderColor: activeAccent.color }}
+                value={choiceId(choice)} onChange={event => {
+                  const next = SKELETON_CHOICES.find(c => choiceId(c) === event.target.value);
+                  if (next) choose(next, tonicFor(next), 'full');
+                }}>
+                {groups.map(row => (
+                  <optgroup key={row.name} label={row.name}>
+                    {row.choices.map(c => {
+                      const rootName = tonicFor(c);
+                      const accent = getModeAccent(rootName, c.mode.parentDegree, c.mode.intervals);
+                      return <option key={choiceId(c)} value={choiceId(c)} style={{ color: accent.color, backgroundColor: '#0f172a' }}>
+                        {accent.numeral} · {displayNote(rootName)} {c.mode.name}{c.primitive !== primitive ? ` · ${c.primitive}` : ''}
+                      </option>;
+                    })}
+                  </optgroup>
+                ))}
               </select>
-              <button type="button" className={buttonClass()} aria-expanded={settingsOpen}
-                onClick={() => setSettingsOpen(open => !open)}>Display</button>
+              <p className="mt-1 text-xs text-slate-400">{parent} {mode.family.toLowerCase()}</p>
             </div>
-            <button type="button" className={buttonClass(practice.progressions)} aria-pressed={practice.progressions}
-              onClick={() => update({ progressions: !practice.progressions })}>Chord Progressions</button>
-            <button type="button" className={buttonClass()} aria-expanded={controlsOpen}
-              onClick={() => { setControlsOpen(open => !open); setSettingsOpen(false); }}>
-              {controlsOpen ? 'Hide controls' : 'Show controls'}
-            </button>
-          </header>
+            <ModeRelationshipControl relative={!parallel} onChange={relative => update({ parallel: !relative })}>
+              {parallel ? `Fixed tonic · ${displayNote(tonic)}` : `Fixed shapes · ${displayNote(reference)} major`}
+            </ModeRelationshipControl>
+            <BoxFamilyControl family="major" onChange={onSelectPentatonic} />
+            <ChordProgressionsControl open={practice.progressions} onToggle={() => update({ progressions: !practice.progressions })} />
+          </div>
 
-          {settingsOpen && (
-            <div className="my-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-              {SETTINGS.map(([id, label]) => (
-                <button key={id} type="button" role="switch" aria-checked={practice[id]} className={buttonClass(practice[id])}
-                  onClick={() => update({ [id]: !practice[id] })}>{label}</button>
-              ))}
-              <p className="w-full text-xs text-slate-300">Drag each neck independently. Double-click to reset. Use A–G for the tonic, 1–6 for the parent degree, ← → for variations, \ to compare, 0 for the skeleton and &#39; for arpeggio colors.</p>
-            </div>
-          )}
-
-          <section aria-label="Skeleton selection" className={`mt-1 space-y-2 ${controlsOpen ? '' : 'hidden'}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div role="group" aria-label="Mode relationship" className="flex gap-1">
-                <button type="button" className={buttonClass(!parallel)} aria-pressed={!parallel}
-                  onClick={() => update({ parallel: false })}>Same shapes</button>
-                <button type="button" className={buttonClass(parallel)} aria-pressed={parallel}
-                  onClick={() => update({ parallel: true })}>Same tonic</button>
-              </div>
-              <p className="hidden text-sm text-slate-300 lg:block">
-                {parallel ? `Start each skeleton on ${displayNote(tonic)}.`
-                  : `Explore the relative roots of the ${displayNote(reference)} major shapes.`}
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {bridge && <button type="button" className={buttonClass()} onClick={() => choose(bridge, key)}>
-                  <span className="text-cyan-200">{primitive} ↔ {bridge.primitive}</span> · Keep {modeName}
-                </button>}
-                <button type="button" className={buttonClass()} onClick={() => choose(getDefaultChoice(mirror), key)}>
-                  Mirror <span className="text-sky-300">↔ {mirror.name}</span>
-                </button>
-              </div>
-            </div>
-
+          <section aria-label="Skeleton selection" className="mx-auto mt-4 max-w-4xl text-center">
+            <p className={CONTROL_LABEL_CLASS}>Starting skeleton</p>
             <div role="group" aria-label="Starting skeletons" className="grid grid-cols-2 gap-1.5 md:grid-cols-4">
               {STARTING_GRIPS.map(start => {
                 const active = grip === start;
-                const name = `${displayNote(tonicFor(start))} ${start.mode.intervals[2] === 4 ? 'major' : 'minor'}`;
+                const next = (parallel && getVoicings(start).find(c => c?.mode === mode)) || start;
+                const nextTonic = tonicFor(start);
+                const accent = getModeAccent(nextTonic, next.mode.parentDegree, next.mode.intervals);
+                const name = `${displayNote(nextTonic)} ${next.mode.intervals[2] === 4 ? 'major' : 'minor'}`;
                 return (
                   <button type="button" key={choiceId(start)} aria-pressed={active}
                     aria-label={`${start.primitive} · ${name}`}
                     className={`flex items-center justify-start gap-2 rounded-lg border px-2 py-2 text-left sm:gap-3 sm:px-3 ${active
                       ? 'border-sky-400 bg-sky-950/80 text-white' : 'border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-700'}`}
-                    onClick={() => selectGrip(start)}>
+                    title={`${displayNote(nextTonic)} ${next.mode.name} · ${accent.chord} triad`}
+                    onClick={() => choose(next, nextTonic, layer === 'skeleton' ? 'skeleton' : 'full')}>
                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-lg font-semibold ${active
                       ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-sky-300'}`}>{start.primitive}</span>
                     <span>
-                      <span className="block text-sm font-semibold">{name}</span>
+                      <span className="block text-sm font-semibold"><ModeAccent accent={accent} />{name}</span>
                       <span className="mt-0.5 block text-xs text-slate-300">{fixedNotes(tonicFor(start), start)}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
-          </section>
-        </div>
-
-        <section aria-label="Practice controls" className={`sticky top-[133px] z-20 -mx-2 border-y border-slate-700 bg-slate-900/95 px-2 py-2 backdrop-blur [.fullscreen-active_&]:top-[69px] ${controlsOpen ? '' : 'hidden'}`}>
-          <div className="mx-auto max-w-[1260px]">
-            <div className="flex flex-wrap items-center justify-between gap-2 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-              <div className="relative rounded-md focus-within:ring-2 focus-within:ring-sky-300 lg:w-56" aria-live="polite">
-                <h1 className="text-lg font-bold leading-tight">{modeName} <span aria-hidden="true" className="text-sm text-sky-300">▾</span></h1>
-                <p className="text-xs text-slate-300">{parent} {mode.family.toLowerCase()} · <span className="text-sky-300">All 18 modes</span></p>
-                <select aria-label="Practice mode" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  value={choiceId(choice)} onChange={event => {
-                    const next = SKELETON_CHOICES.find(c => choiceId(c) === event.target.value);
-                    if (next) choose(next, tonicFor(next), 'full');
-                  }}>
-                  {groups.map(row => (
-                    <optgroup key={row.name} label={row.name}>
-                      {row.choices.map(c => <option key={choiceId(c)} value={choiceId(c)}>
-                        {displayNote(tonicFor(c))} {c.mode.name}{c.primitive !== primitive ? ` · ${c.primitive}` : ''}
-                      </option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-              <div className="order-last flex w-full items-end gap-2 sm:w-auto sm:gap-4 lg:order-none">
-                <div className="flex-[5] sm:flex-none">
-                  <p className="mb-1 text-xs font-medium text-slate-300">{primitive} · Fixed five</p>
-                  <div role="group" aria-label="Fixed five" className="flex gap-0.5 sm:gap-1">
-                    {fixed.map(d => noteButton(d, choice, String(d)))}
-                  </div>
-                </div>
-                {moving.map((d, i) => {
-                  const bit = 1 << i;
-                  const pair = [voicings[choice.variation & ~bit], voicings[choice.variation | bit]];
-                  return (
-                    <div key={d} className="flex-[2] sm:w-[92px] sm:flex-none">
-                      <p className="mb-1 text-xs font-medium text-cyan-200">{pair.every(Boolean) ? `Add ${d + 1}` : `Held ${d + 1}`}</p>
-                      <div role="group" aria-label={`Degree ${d + 1}`} className="flex gap-0.5 sm:gap-1">
-                        {pair.map((next, i) => next ? noteButton(d, next, String(i)) : null)}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="flex flex-wrap items-center gap-1 lg:justify-self-end lg:justify-end">
-                <select aria-label="Notes to practice" className={buttonClass()} value={Array.isArray(layer) ? 'custom' : layer}
-                  onChange={event => update({ layer: event.target.value as Preset })}>
-                  {PRESETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  {Array.isArray(layer) && <option value="custom" disabled>Custom</option>}
-                </select>
-                <button type="button" aria-pressed={practice.arpeggio} className={buttonClass(practice.arpeggio)}
-                  onClick={() => update({ arpeggio: !practice.arpeggio })} aria-keyshortcuts="'">Arpeggio<span className="hidden lg:inline"> colors</span></button>
-              </div>
+            <div className="mt-2 flex flex-wrap justify-center gap-1">
+              {bridge && <button type="button" className={getSegmentButtonClass()} onClick={() => choose(bridge, key)}>
+                <span className="text-cyan-200">{primitive} ↔ {bridge.primitive}</span> · Keep {modeName}
+              </button>}
+              <button type="button" className={getSegmentButtonClass()} onClick={() => choose(getDefaultChoice(mirror), key)}>
+                Mirror <span className="text-sky-300">↔ <ModeAccent accent={mirrorAccent} />{mirror.name}</span>
+              </button>
             </div>
-            <div className="mt-2 flex items-center gap-1">
-              <div role="group" aria-label="Modes on this skeleton" className="grid flex-1 grid-cols-2 gap-1 sm:flex sm:flex-wrap">
-                {available.map(c => <button key={choiceId(c)} type="button"
-                  className={`${buttonClass(c === choice && layer === 'full')} max-sm:px-1 max-sm:text-xs`} aria-pressed={c === choice && layer === 'full'}
-                  onClick={() => choose(c, key, 'full')}>{c.mode.name}</button>)}
+          </section>
+
+          <section aria-label="Practice controls" className="mt-4 space-y-3 text-center">
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <div role="group" aria-label="Modes on this skeleton" className={`${SEGMENT_WRAPPER_CLASS} max-sm:grid max-sm:grid-cols-2`}>
+                {available.map(c => {
+                  const accent = getModeAccent(key, c.mode.parentDegree, c.mode.intervals);
+                  const active = c === choice && layer === 'full';
+                  return <button key={choiceId(c)} type="button"
+                    className={`${getSegmentButtonClass(active)} max-sm:px-1 max-sm:text-xs`} aria-pressed={active}
+                    title={`${displayNote(key)} ${c.mode.name} · ${accent.chord} triad`}
+                    onClick={() => choose(c, key, 'full')}><ModeAccent accent={accent} />{c.mode.name}</button>;
+                })}
               </div>
               {previous && <button type="button" onClick={() => choose(previous.choice, previous.key, 'full')} aria-keyshortcuts="\"
                 title="Compare with previous mode (backslash)"
                 aria-label={`Compare with ${displayNote(previous.key)} ${previous.choice.mode.name}`}
-                className="min-h-10 rounded px-2 text-sm text-cyan-200 hover:bg-slate-800">↔ <span className="hidden md:inline">{displayNote(previous.key)} {previous.choice.mode.name}</span></button>}
+                className="min-h-10 rounded px-2 text-sm text-cyan-200 hover:bg-slate-800">↔ <span className="hidden md:inline"><ModeAccent accent={getModeAccent(previous.key, previous.choice.mode.parentDegree, previous.choice.mode.intervals)} />{displayNote(previous.key)} {previous.choice.mode.name}</span></button>}
             </div>
-          </div>
-        </section>
+            <div className="mx-auto flex max-w-xl items-end justify-center gap-2 sm:gap-4">
+              <div className="flex-[5] sm:flex-none">
+                <p className="mb-1 text-xs font-medium text-slate-300">{primitive} · Fixed five</p>
+                <div role="group" aria-label="Fixed five" className="flex gap-0.5 sm:gap-1">
+                  {fixed.map(d => noteButton(d, choice, String(d)))}
+                </div>
+              </div>
+              {moving.map((d, i) => {
+                const bit = 1 << i;
+                const pair = [voicings[choice.variation & ~bit], voicings[choice.variation | bit]];
+                return (
+                  <div key={d} className="flex-[2] sm:w-[92px] sm:flex-none">
+                    <p className="mb-1 text-xs font-medium text-cyan-200">{pair.every(Boolean) ? `Add ${d + 1}` : `Held ${d + 1}`}</p>
+                    <div role="group" aria-label={`Degree ${d + 1}`} className="flex gap-0.5 sm:gap-1">
+                      {pair.map((next, i) => next ? noteButton(d, next, String(i)) : null)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <select aria-label="Notes to practice" className={getSegmentButtonClass()} value={Array.isArray(layer) ? 'custom' : layer}
+                onChange={event => update({ layer: event.target.value as Preset })}>
+                {PRESETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {Array.isArray(layer) && <option value="custom" disabled>Custom</option>}
+              </select>
+              <button type="button" aria-pressed={practice.arpeggio} className={getSegmentButtonClass(practice.arpeggio)}
+                onClick={() => update({ arpeggio: !practice.arpeggio })} aria-keyshortcuts="'">Arpeggio<span className="hidden lg:inline"> colors</span></button>
+            </div>
+          </section>
+        </BoxControls>
         <div className="relative mx-auto max-w-[1260px]">
           <ModalBoards reference={reference} tonic={tonic} practice={practice} />
           {practice.progressions && (

@@ -1,4 +1,4 @@
-import { getPitchClass, getRelativeMajorKeyFromMinor } from './box-shapes';
+import { getPitchClass } from './box-shapes';
 import { getMinorScaleDefinition, spellMinorScaleNotes, type MinorScaleFamily } from './minor-scales';
 
 export const MINOR_MODE_NAMES: Record<'harmonic-minor' | 'melodic-minor', readonly string[]> = {
@@ -23,7 +23,7 @@ function degreeLabel(interval: number, index: number) {
 
 export function getMinorMode(
   family: MinorScaleFamily,
-  minorKey: string,
+  key: string,
   modeIndex: number,
   { rootFollowsMode = true } = {}
 ) {
@@ -37,13 +37,13 @@ export function getMinorMode(
   // Use the stacked 1–3–5 triad before any jazz respelling of Altered.
   const hasMajorTriad = third === 4 && rotatedIntervals[4] === 7;
   const rootName = rootFollowsMode
-    ? spellMinorScaleNotes(minorKey, intervals)[modeIndex]
-    : hasMajorTriad ? getRelativeMajorKeyFromMinor(minorKey) : minorKey;
+    ? spellMinorScaleNotes(key, intervals)[modeIndex]
+    : key;
   const rootPitchClass = getPitchClass(rootName);
   // With a fixed tonic, work backwards to the parent that supplies the boxes.
   // For example, A Dorian ♭2 uses the notes and geometry of G melodic minor.
   const parentKey = rootFollowsMode
-    ? minorKey
+    ? key
     : spellMinorScaleNotes(rootName, rotatedIntervals)[(7 - modeIndex) % 7];
   const altered = family === 'melodic-minor' && modeIndex === 6;
   return {

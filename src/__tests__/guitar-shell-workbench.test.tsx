@@ -1,26 +1,15 @@
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { hrefForLocation } from '@/components/GuitarAppRoute';
 import GuitarWorkbench from '@/components/GuitarWorkbench';
 import ShellChords from '@/components/ShellChords';
 import { getMajorKeyOptions, getPitchClass } from '@/lib/guitar/box-shapes';
 import { STRING_TUNING_MIDI } from '@/lib/guitar/constants';
-import { shellShapes, shellTwoFiveOne } from '@/lib/guitar/shell-chords';
-import { playChord, resumeAudioContext, stopAllSounds } from '@/lib/guitar/sound';
+import {
+  EXTENSIONS, shellExtensions, shellShapes, shellTwoFiveOne, standardPhrases, type ShellChord,
+} from '@/lib/guitar/shell-chords';
 
-jest.mock('@/lib/guitar/sound', () => ({
-  resumeAudioContext: jest.fn(async () => {}),
-  playChord: jest.fn(),
-  stopAllSounds: jest.fn(),
-}));
 jest.mock('@/components/NotesExplorer', () => () => null);
-
-beforeEach(() => {
-  jest.clearAllMocks();
-  jest.useFakeTimers();
-});
-
-afterEach(() => jest.useRealTimers());
 
 it('offers the six movable C shells, with the fifth omitted and guide tones on D and G', () => {
   const lowE = shellShapes('C', 6);
@@ -66,7 +55,7 @@ it('navigates from the other tools to the dedicated route and transposes both fr
   expect(hrefForLocation(onNavigate.mock.calls[0][0])).toBe('/projects/guitar/shell-chords');
   expect(screen.getAllByRole('img')).toHaveLength(6);
   expect(screen.getByRole('img', { name: /^Cmaj7, low to high: 8 × 9 9 × ×/ })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'F♯' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Select key F#' }));
   const charts = screen.getAllByRole('img', { name: /^F♯maj7,/ });
   expect(charts).toHaveLength(2);
   expect(within(charts[0]).getByText('E♯')).toBeVisible();
@@ -75,29 +64,96 @@ it('navigates from the other tools to the dedicated route and transposes both fr
   expect(within(charts[0]).getByText('7')).toBeVisible();
 });
 
-it('plays the written frets, updates the active chord, and cancels pending steps on key change', async () => {
-  const view = render(<ShellChords />);
-  fireEvent.click(screen.getByRole('button', { name: 'ii–V–I' }));
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Play ii–V–I, Strings 6/ })); });
-  expect(playChord).toHaveBeenCalledWith(shellTwoFiveOne('C', 6)[0].tones, expect.any(Number));
-  expect(screen.getByRole('button', { name: 'Stop Dm7, 6th-string root' })).toBeVisible();
-  act(() => jest.advanceTimersByTime(1600));
-  expect(screen.getByRole('button', { name: 'Stop G7, 5th-string root' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'G' }));
-  act(() => jest.runAllTimers());
-  expect(playChord).toHaveBeenCalledTimes(2);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play Gmaj7, 5th-string root' })); });
-  expect(playChord).toHaveBeenLastCalledWith(shellTwoFiveOne('G', 5)[2].tones, expect.any(Number));
-  view.unmount();
-  expect(stopAllSounds).toHaveBeenCalled();
+function checkGrip(shape: ShellChord) {
+  const { tones } = shape;
+  const frets = tones.map(tone => tone.fret);
+  expect(new Set(tones.map(tone => tone.stringIndex)).size).toBe(tones.length);
+  expect(Math.min(...frets)).toBeGreaterThanOrEqual(1);
+  expect(Math.max(...frets)).toBeLessThanOrEqual(18);
+  expect(Math.max(...frets) - Math.min(...frets)).toBeLessThanOrEqual(4);
+  for (const tone of tones) {
+    expect((STRING_TUNING_MIDI[tone.stringIndex] + tone.fret) % 12).toBe(tone.pitch);
+    expect(getPitchClass(tone.name)).toBe(tone.pitch);
+  }
+}
+
+it.each(getMajorKeyOptions())('adds the written tension to both root positions in $label', ({ value }) => {
+  const intervals = { '♭9': 1, '9': 2, '♯9': 3, '11': 5, '♯11': 6, '♭13': 8, '13': 9 };
+  for (const bass of [6, 5] as const) {
+    for (const type of ['maj7', 'min7', '7'] as const) {
+      for (const shape of shellExtensions(value, bass, type)) {
+        checkGrip(shape);
+        expect(shape.tones[3].interval).toBe(shape.extension);
+        expect(shape.tones[3].pitch).toBe((getPitchClass(value) + intervals[shape.extension!]) % 12);
+      }
+    }
+    for (const cadence of ['major', 'minor', 'major-IV'] as const) {
+      const bare = shellTwoFiveOne(value, bass, [], cadence);
+      bare.forEach(checkGrip);
+      bare.forEach(({ type }, i) => {
+        for (const extension of EXTENSIONS[type]) {
+          const row = shellTwoFiveOne(value, bass, bare.map((_, j) => i === j ? extension : undefined), cadence);
+          checkGrip(row[i]);
+          expect(row[i].tones.slice(0, 3)).toEqual(bare[i].tones);
+          expect(row[i].tones[3].interval).toBe(extension);
+        }
+      });
+    }
+  }
 });
 
-it('does not play a stale chord if audio becomes ready after leaving the tool', async () => {
-  let ready!: () => void;
-  jest.mocked(resumeAudioContext).mockReturnValueOnce(new Promise<void>(resolve => { ready = resolve; }));
-  const view = render(<ShellChords />);
-  fireEvent.click(screen.getByRole('button', { name: 'Play C7, 6th-string root' }));
-  view.unmount();
-  await act(async () => ready());
-  expect(playChord).not.toHaveBeenCalled();
+it('shows all the extension grips with no playback controls', () => {
+  render(<ShellChords />);
+  expect(screen.queryByRole('button', { name: /Play/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Extensions' }));
+  expect(screen.getAllByRole('img')).toHaveLength(12);
+  expect(screen.getByRole('img', { name: /^Cmaj7♯11,/ })).toHaveAccessibleName(/F♯ \(♯11\)/);
+  fireEvent.click(screen.getByRole('button', { name: '5th string' }));
+  expect(screen.getByRole('img', { name: /^C9,/ })).toHaveAccessibleName(/× 3 2 3 3 ×/);
+});
+
+it('edits a ii–V–I one chord at a time and keeps the choices when transposing', () => {
+  render(<ShellChords />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('ii–V–I');
+  click('Try 9 · 13 · 9');
+  expect(screen.getByRole('img', { name: /^Dm9, low to high: × 5 3 5 5 ×/ })).toBeVisible();
+  expect(screen.getByRole('img', { name: /^G13, low to high: 3 × 3 4 5 ×/ })).toBeVisible();
+  expect(screen.getByRole('img', { name: /^Cmaj9, low to high: × 3 2 4 3 ×/ })).toBeVisible();
+  click('Reset shells');
+  const ii = screen.getByRole('group', { name: 'Extensions for D Minor 7th' });
+  fireEvent.click(within(ii).getByRole('button', { name: '9' }));
+  click('♯9');
+  expect(screen.getAllByRole('img', { name: /^Dm9,/ })).toHaveLength(2);
+  expect(screen.getAllByRole('img', { name: /^G7♯9, .*A♯ \(♯9\)/ })).toHaveLength(2);
+  expect(screen.getAllByRole('img', { name: /^Cmaj7,/ })).toHaveLength(2);
+  click('Select key G');
+  expect(screen.getAllByRole('img', { name: /^D7♯9,/ })).toHaveLength(2);
+  click('Reset shells');
+  expect(screen.getAllByRole('img', { name: /^D7,/ })).toHaveLength(2);
+  click('Minor');
+  expect(screen.getAllByRole('img', { name: /^Am7♭5, .*E♭ \(♭5\)/ })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: /Play/ })).toBeNull();
+});
+
+it('walks through both standards with independent edits, transposition and familiar starting keys', () => {
+  render(<ShellChords />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Standards');
+  expect(screen.getByRole('button', { name: 'Select key G', pressed: true })).toBeVisible();
+  expect(screen.getByText('Cm7 → F7 → B♭maj7 → E♭maj7')).toBeVisible();
+  click('Next phrase ›');
+  click('♭9');
+  expect(screen.getByText('Am7♭5 → D7♭9 → Gm7')).toBeVisible();
+  click('Start over');
+  expect(screen.getAllByRole('img', { name: /^F7,/ })).toHaveLength(2);
+  click('Select key E');
+  expect(screen.getByText('F♯m7♭5 → B7♭9 → Em7')).toBeVisible();
+  click('Tune Up');
+  expect(screen.getByRole('button', { name: 'Select key D', pressed: true })).toBeVisible();
+  expect(standardPhrases('Tune Up', 'D').map(p => p.tonic)).toEqual(['D', 'C', 'Bb']);
+  click('Next phrase ›');
+  expect(screen.getAllByRole('img', { name: /^G7,/ })).toHaveLength(2);
+  click('Next phrase ›');
+  expect(screen.getAllByRole('img', { name: /^B♭maj7,/ })).toHaveLength(2);
 });

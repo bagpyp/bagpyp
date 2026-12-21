@@ -1,55 +1,54 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { getMajorKeyOptions, getPitchClass } from '../lib/box-shapes';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { CHORD_FORMULAS } from '../lib/chord-types';
 import { STRING_NAMES } from '../lib/constants';
 import { getStringThickness } from '../lib/fretboard-physics';
 import { displayNote } from '../lib/modal-boxes';
 import { getPitchClassColor } from '../lib/note-colors';
-import { shellShapes, shellTwoFiveOne, type ShellBass, type ShellChord } from '../lib/shell-chords';
-import { playChord, resumeAudioContext, stopAllSounds } from '../lib/sound';
+import {
+  EXTENSIONS, STANDARDS, extensionNote, shellExtensions, shellShapes, shellTwoFiveOne, standardPhrases,
+  type Cadence, type Extension, type ShellBass, type ShellChord, type Standard,
+} from '../lib/shell-chords';
+import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import styles from './ShellChords.module.css';
 
-const KEYS = getMajorKeyOptions();
+const VIEWS = ['Shapes', 'Extensions', 'ii–V–I', 'Standards'] as const;
+type View = typeof VIEWS[number];
 const BASSES = [6, 5] as const;
+type Choices = (Extension | undefined)[];
 
 function accent(pitch: number) {
   return { '--pitch': getPitchClassColor(pitch).bg } as CSSProperties;
 }
 
-function PlayIcon({ playing }: { playing: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      {playing ? <rect x="3" y="3" width="10" height="10" rx="1.5" /> : <path d="M4 2 14 8 4 14Z" />}
-    </svg>
-  );
-}
-
-function ChordChart({ shape, firstFret, intervals }: {
+function ChordChart({ shape, row, intervals }: {
   shape: ShellChord;
-  firstFret: number;
+  row: ShellChord[];
   intervals: boolean;
 }) {
   const { tones } = shape;
+  const { firstFret, rows } = fretWindow(shape, row);
+  const bottom = 30 + rows * 35;
   const tab = STRING_NAMES.map((_, i) => tones.find(tone => tone.stringIndex === i)?.fret ?? '×');
   const description = displayNote(shape.chord) + ', low to high: ' + tab.join(' ') + '. ' +
     tones.map(tone => displayNote(tone.name) + ' (' + tone.interval + ')').join(', ');
 
   return (
-    <svg className={styles.chart} viewBox="0 0 210 178" role="img" aria-label={description}
+    <svg className={styles.chart} viewBox={`0 0 210 ${bottom + 8}`} role="img" aria-label={description}
       textAnchor="middle" fontSize="15" fontWeight="600">
-      <rect x="40" y="30" width="150" height="140" fill="#0a1222" />
-      {[0, 1, 2, 3, 4].map(i => (
+      <rect x="40" y="30" width="150" height={rows * 35} fill="#0a1222" />
+      {Array.from({ length: rows + 1 }, (_, i) => (
         <g key={i} transform={`translate(0 ${30 + i * 35})`}>
           <path d="M40 0H190" stroke={i === 0 && firstFret === 1 ? '#e2e8f0' : '#516179'}
             strokeWidth={i === 0 && firstFret === 1 ? 4 : 1.5} />
-          {i < 4 && <text x="15" y="23" fill="#95a7c0" fontWeight="500">{firstFret + i}</text>}
+          {i < rows && <text x="15" y="23" fill="#95a7c0" fontWeight="500">{firstFret + i}</text>}
         </g>
       ))}
       {tab.map((fret, i) => (
         <g key={i} transform={`translate(${40 + i * 30} 0)`}>
           <text y="18" fill={fret === '×' ? '#8a9bb4' : '#f1f5f9'} fontSize="17">{fret}</text>
-          <path d="M0 30V170" stroke="#a4b3c7" strokeWidth={getStringThickness(i, 0.58)} />
+          <path d={`M0 30V${bottom}`} stroke="#a4b3c7" strokeWidth={getStringThickness(i, 0.58)} />
         </g>
       ))}
       {tones.map(({ stringIndex, fret, pitch, name, interval }, i) => {
@@ -58,8 +57,9 @@ function ChordChart({ shape, firstFret, intervals }: {
         return (
           <g key={stringIndex} transform={`translate(${40 + 30 * stringIndex} ${47.5 + 35 * (fret - firstFret)})`}>
             {i === 0 && <circle r="16" fill="#0a1222" stroke="#f1f5f9" strokeWidth="1.5" />}
+            {i === 3 && <circle r="16" fill="#0a1222" stroke="#7dd3fc" strokeWidth="1.75" strokeDasharray="4 2" />}
             <circle r="13.5" fill={color.bg} stroke="#0a1222" />
-            <text y="5" fill={color.text} fontSize={label.length > 1 ? 14 : 16} fontWeight="750">{label}</text>
+            <text y="5" fill={color.text} fontSize={label.length > 2 ? 11 : label.length > 1 ? 14 : 16} fontWeight="750">{label}</text>
           </g>
         );
       })}
@@ -67,145 +67,245 @@ function ChordChart({ shape, firstFret, intervals }: {
   );
 }
 
-type Playback = { bass: ShellBass; step: number; sequence: boolean };
+function KeySelector({ tonic, onChange }: { tonic: string; onChange: (key: string) => void }) {
+  const keys = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = keys.current;
+    const selected = strip?.querySelector('[aria-pressed=true]');
+    if (!strip || !selected) return;
+    const { left, width } = selected.getBoundingClientRect();
+    strip.scrollLeft += left - strip.getBoundingClientRect().left + (width - strip.clientWidth) / 2;
+  }, [tonic]);
 
-function useShellPlayback() {
-  const [playing, setPlaying] = useState<Playback | null>(null);
-  const [failed, setFailed] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  const request = useRef(0);
+  return (
+    <div className={styles.keys} role="group" aria-label="Key" ref={keys}>
+      <CircleOfFifthsSelector selectedKey={tonic} onSelectKey={onChange} />
+    </div>
+  );
+}
 
-  const cancel = useCallback(() => {
-    request.current++;
-    window.clearTimeout(timer.current);
-    stopAllSounds();
-  }, []);
+function Tones({ shape, intervals }: { shape: ShellChord; intervals: boolean }) {
+  return (
+    <div className={styles.tones}>
+      {shape.tones.map(tone => (
+        <span key={tone.stringIndex} style={accent(tone.pitch)}>
+          {intervals ? displayNote(tone.name) : tone.interval}
+        </span>
+      ))}
+    </div>
+  );
+}
 
-  useEffect(() => cancel, [cancel]);
+// Align the fret lines across nearby grips. Cap the chart at five frets
+// when the whole phrase travels farther than a single hand position.
+function fretWindow(shape: ShellChord, row: ShellChord[]) {
+  let frets = row.flatMap(item => item.tones.map(tone => tone.fret));
+  if (Math.max(...frets) - Math.min(...frets) > 4) frets = shape.tones.map(tone => tone.fret);
+  const low = Math.min(...frets);
+  const span = Math.max(...frets) - low;
+  return { firstFret: Math.max(1, span < 2 ? low - 1 : low), rows: Math.max(4, span + 1) };
+}
 
-  function stop() {
-    cancel();
-    setPlaying(null);
-  }
+function ShapeGroup({ shapes, title, intervals }: { shapes: ShellChord[]; title: string; intervals: boolean }) {
+  return (
+    <section aria-label={title}>
+      <h2 className={styles.groupHeader}>{title}</h2>
+      <div className={styles.cards}>
+        {shapes.map(shape => (
+          <article key={shape.chord} className={styles.card}>
+            <div className={styles.details}>
+              <h3 className={styles.name}>{displayNote(shape.chord)}</h3>
+              <p className={styles.quality}>{shape.extension
+                ? `Add ${shape.extension} · ${displayNote(shape.tones[3].name)}`
+                : shape.quality}</p>
+              <Tones shape={shape} intervals={intervals} />
+            </div>
+            <ChordChart shape={shape} row={shapes} intervals={intervals} />
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-  function play(bass: ShellBass, shapes: ShellChord[], index?: number) {
-    stop();
-    setFailed(false);
-    if (playing?.bass === bass && (index === undefined ? playing.sequence : playing.step === index)) return;
+function Extensions({ tonic, intervals }: { tonic: string; intervals: boolean }) {
+  const [bass, setBass] = useState<ShellBass>(6);
+  return (
+    <>
+      <div className={styles.bar}>
+        <p>Think of 9, 11 and 13 as the 2nd, 4th and 6th above the octave. The dashed ring marks the added note.</p>
+        <div className={styles.segment} role="group" aria-label="Root string">
+          {BASSES.map(value => (
+            <button key={value} aria-pressed={value === bass} onClick={() => setBass(value)}>{value}th string</button>
+          ))}
+        </div>
+      </div>
+      {(['maj7', 'min7', '7'] as const).map(type => (
+        <ShapeGroup key={type} title={CHORD_FORMULAS[type].name}
+          shapes={shellExtensions(tonic, bass, type)} intervals={intervals} />
+      ))}
+    </>
+  );
+}
 
-    const id = request.current;
-    const duration = 1.6;
-    const sequence = index === undefined;
-    function fail() {
-      if (id !== request.current) return;
-      stop();
-      setFailed(true);
-    }
-    function step(i: number) {
-      if (id !== request.current) return;
-      try {
-        playChord(shapes[i].tones, duration);
-        setPlaying({ bass, step: i, sequence });
-        timer.current = window.setTimeout(() => {
-          if (sequence && i + 1 < shapes.length) step(i + 1);
-          else setPlaying(null);
-        }, duration * 1000);
-      } catch {
-        fail();
-      }
-    }
+function ChordOptions({ shape, choose }: { shape: ShellChord; choose: (value?: Extension) => void }) {
+  const options = EXTENSIONS[shape.type];
+  if (!options.length) return <p className={styles.fixed}>Keep the ♭5 for the half-diminished chord.</p>;
+  return (
+    <div className={styles.options} role="group" aria-label={`Extensions for ${displayNote(shape.root)} ${shape.quality}`}>
+      <button aria-pressed={!shape.extension} onClick={() => choose()}>Shell</button>
+      {options.map(value => (
+        <button key={value} aria-pressed={shape.extension === value}
+          title={`Add ${displayNote(extensionNote(shape.root, value))}`}
+          onClick={() => choose(shape.extension === value ? undefined : value)}>{value}</button>
+      ))}
+    </div>
+  );
+}
 
-    void resumeAudioContext().then(() => step(index ?? 0), fail);
-  }
-  return { playing, failed, play, stop };
+function Progression({ tonic, cadence, intervals, choices, onChange }: {
+  tonic: string; cadence: Cadence; intervals: boolean; choices: Choices; onChange: (choices: Choices) => void;
+}) {
+  const rows = BASSES.map(bass => shellTwoFiveOne(tonic, bass, choices, cadence));
+  return (
+    <div className={styles.progression} data-count={rows[0].length}>
+      {rows[0].map((shape, i) => (
+        <section key={i} className={styles.step} style={accent(shape.tones[0].pitch)}>
+          <div className={styles.stepTitle}>
+            <h3 className={styles.name}><span className={styles.numeral}>{shape.numeral}</span>{displayNote(shape.chord)}</h3>
+            <span className={styles.quality}>{shape.extension
+              ? `${shape.extension} · ${displayNote(shape.tones[3].name)}`
+              : shape.quality}</span>
+          </div>
+          <ChordOptions shape={shape} choose={choice => {
+            const next = [...choices];
+            next[i] = choice;
+            onChange(next);
+          }} />
+          <div className={styles.pair}>
+            {rows.map(row => {
+              const grip = row[i];
+              return (
+                <div key={grip.bass} className={styles.grip}>
+                  <div>
+                    <p>{grip.bass}th-string root</p>
+                    <Tones shape={grip} intervals={intervals} />
+                  </div>
+                  <ChordChart shape={grip} row={row} intervals={intervals} />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 export default function ShellChords() {
   const [tonic, setTonic] = useState('C');
-  const [practice, setPractice] = useState(false);
+  const [view, setView] = useState<View>('Shapes');
   const [intervals, setIntervals] = useState(false);
-  const { playing, failed, play, stop } = useShellPlayback();
+  const [cadence, setCadence] = useState<'major' | 'minor'>('major');
+  const [song, setSong] = useState<Standard>('Autumn Leaves');
+  const [songKey, setSongKey] = useState<string>(STANDARDS[song].home);
+  const [step, setStep] = useState(0);
+  const [edits, setEdits] = useState<Record<string, Choices>>({});
+  const phraseNav = useRef<HTMLDivElement>(null);
+  const study = view === 'Standards';
+  const phrases = standardPhrases(song, songKey);
+  const phrase = study ? phrases[step] : { tonic, cadence };
+  const id = study ? song + step : cadence;
+  const choices = edits[id] ?? [];
+  const example: Choices = phrase.cadence === 'minor' ? [undefined, '♭9', '9']
+    : study && song === 'Tune Up' && step === 2 ? ['9', '♭9', '9'] : ['9', '13', '9'];
+  const change = (next: Choices) => setEdits(current => ({ ...current, [id]: next }));
+
+  function moveToPhrase(index: number) {
+    setStep(index);
+    phraseNav.current?.scrollIntoView?.({ block: 'start' });
+  }
 
   return (
     <div className={styles.shells}>
       <div className={styles.content}>
-        <header className={styles.header}>
-          <div>
-            <h1>Shell Chords</h1>
-            <p>{practice
-              ? 'Follow the D and G strings. One note holds while the other drops a fret.'
-              : 'Play the circled root, third and seventh. Mute strings marked ×.'}</p>
+        <h1>Shell Chords</h1>
+        <KeySelector tonic={study ? songKey : tonic} onChange={study ? setSongKey : setTonic} />
+        <div className={styles.controls}>
+          <div className={styles.segment} role="group" aria-label="Shell chord view">
+            {VIEWS.map(label => <button key={label} aria-pressed={view === label} onClick={() => setView(label)}>{label}</button>)}
           </div>
-          <div className={styles.controls}>
-            <div role="group" aria-label="Shell chord view">
-              <button aria-pressed={!practice} onClick={() => { stop(); setPractice(false); }}>Shapes</button>
-              <button aria-pressed={practice} onClick={() => { stop(); setPractice(true); }}>ii–V–I</button>
-            </div>
-            <div role="group" aria-label="Diagram labels">
-              <button aria-pressed={!intervals} onClick={() => setIntervals(false)}>Note names</button>
-              <button aria-pressed={intervals} onClick={() => setIntervals(true)}>Intervals</button>
-            </div>
+          <div className={styles.segment} role="group" aria-label="Diagram labels">
+            <button aria-pressed={!intervals} onClick={() => setIntervals(false)}>Note names</button>
+            <button aria-pressed={intervals} onClick={() => setIntervals(true)}>Intervals</button>
           </div>
-        </header>
-        <div className={styles.keys} role="group" aria-label={practice ? 'Major key' : 'Chord root'}>
-          {KEYS.map(({ value, label }) => (
-            <button key={value} style={accent(getPitchClass(value))} aria-pressed={value === tonic}
-              onClick={() => { stop(); setTonic(value); }}>{label}</button>
-          ))}
         </div>
-        {failed && <p role="alert">Audio is unavailable. Check your browser’s audio settings and try again.</p>}
-        <div className={styles.groups}>
-          {BASSES.map(bass => {
-            const shapes = practice ? shellTwoFiveOne(tonic, bass) : shellShapes(tonic, bass);
-            const title = practice ? 'Strings ' + shapes.map(shape => shape.bass).join(' → ') : bass + 'th-string root';
-            // Use a shared fret window so that a semitone shift is visible across cards.
-            const frets = shapes.flatMap(shape => shape.tones.map(tone => tone.fret));
-            const lowest = Math.min(...frets);
-            const firstFret = Math.max(1, Math.max(...frets) - lowest < 2 ? lowest - 1 : lowest);
-            const running = playing?.bass === bass && playing.sequence;
-            const playLabel = running ? 'Stop' : practice ? 'Play ii–V–I' : 'Play all';
-            return (
-              <section key={bass} aria-label={title}>
-                <div className={styles.groupHeader}>
-                  <h2>{title}</h2>
-                  <span className={styles.rule} />
-                  <button onClick={() => play(bass, shapes)} aria-label={playLabel + ', ' + title}>
-                    <PlayIcon playing={running} />
-                    <span>{playLabel}</span>
+        {view === 'Shapes' && (
+          <>
+            <p className={styles.hint}>Play the circled root, third and seventh. Mute strings marked ×.</p>
+            <div className={styles.groups}>
+              {BASSES.map(bass => (
+                <ShapeGroup key={bass} title={bass + 'th-string root'} shapes={shellShapes(tonic, bass)} intervals={intervals} />
+              ))}
+            </div>
+          </>
+        )}
+        {view === 'Extensions' && <Extensions tonic={tonic} intervals={intervals} />}
+        {study && (
+          <>
+            <div className={styles.bar}>
+              <div className={styles.segment} role="group" aria-label="Standard">
+                {(Object.keys(STANDARDS) as Standard[]).map(title => (
+                  <button key={title} aria-pressed={song === title} onClick={() => {
+                    setSong(title);
+                    setSongKey(STANDARDS[title].home);
+                    setStep(0);
+                  }}>{title}</button>
+                ))}
+              </div>
+              <p>Opening changes in <strong>{displayNote(songKey)} {STANDARDS[song].mode}</strong></p>
+            </div>
+            <div ref={phraseNav} className={styles.phrases} role="group" aria-label="Practice phrases">
+              {phrases.map((item, index) => {
+                const chords = shellTwoFiveOne(item.tonic, 6, edits[song + index], item.cadence);
+                return (
+                  <button key={index} aria-pressed={index === step} onClick={() => setStep(index)}>
+                    <span>Bars {4 * index + 1}–{4 * index + 4} · {displayNote(item.tonic)} {item.cadence === 'minor' ? 'minor' : 'major'}</span>
+                    <strong>{chords.map(shape => displayNote(shape.chord)).join(' → ')}</strong>
                   </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+        {(study || view === 'ii–V–I') && (
+          <>
+            <div className={styles.bar}>
+              {!study && (
+                <div className={styles.segment} role="group" aria-label="Resolution">
+                  <button aria-pressed={cadence === 'major'} onClick={() => setCadence('major')}>Major</button>
+                  <button aria-pressed={cadence === 'minor'} onClick={() => setCadence('minor')}>Minor</button>
                 </div>
-                <div className={styles.cards}>
-                  {shapes.map((shape, index) => {
-                    const active = playing?.bass === bass && playing.step === index;
-                    const symbol = displayNote(shape.chord);
-                    return (
-                      <button key={index} className={styles.card} style={accent(shape.tones[0].pitch)}
-                        data-playing={active} aria-label={`${active ? 'Stop' : 'Play'} ${symbol}, ${shape.bass}th-string root`}
-                        onClick={() => play(bass, shapes, index)}>
-                        <span className={styles.details}>
-                          <span className={styles.name}>
-                            {shape.numeral && <span className={styles.numeral}>{shape.numeral}</span>}
-                            {symbol}
-                          </span>
-                          <span className={styles.quality}>{shape.quality}</span>
-                          <span className={styles.tones}>
-                            {shape.tones.map(tone => (
-                              <span key={tone.stringIndex} style={accent(tone.pitch)}>
-                                {intervals ? displayNote(tone.name) : tone.interval}
-                              </span>
-                            ))}
-                          </span>
-                          <span className={styles.listen}><PlayIcon playing={active} /></span>
-                        </span>
-                        <ChordChart shape={shape} firstFret={firstFret} intervals={intervals} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+              )}
+              <p aria-live="polite">{study ? phrases[step].tip
+                : 'Choose an extension for each chord. Alternate strings 6 and 5 for the bass.'}</p>
+              {choices.some(Boolean)
+                ? <button className={styles.reset} onClick={() => change([])}>Reset shells</button>
+                : <button className={styles.reset} onClick={() => change(example)}>Try {example.filter(Boolean).join(' · ')}</button>}
+            </div>
+            <Progression tonic={phrase.tonic} cadence={phrase.cadence} intervals={intervals}
+              choices={choices} onChange={change} />
+            {study && (
+              <div className={styles.paging}>
+                <button disabled={!step} onClick={() => moveToPhrase(step - 1)}>‹ Previous</button>
+                <span>{step + 1} of {phrases.length}</span>
+                <button onClick={() => moveToPhrase((step + 1) % phrases.length)}>
+                  {step === phrases.length - 1 ? 'Start over' : 'Next phrase ›'}
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

@@ -4,13 +4,21 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import MajorTriads from './MajorTriads';
 import type { TriadsViewMode } from './MajorTriads';
 import BoxShapes from './BoxShapes';
+import ShellChords from './ShellChords';
 import NotesExplorer from './NotesExplorer';
 import { normalizeMajorKeyName } from '../lib/box-shapes';
 import type { BoxScaleFamily } from '../lib/box-shapes';
 import { readBoxViewUrl } from '../lib/box-view-url';
 import { readModalSelection } from '../lib/modal-boxes';
 
-export type GuitarWorkbenchSection = 'triads' | 'boxes' | 'notes';
+const SECTIONS = [
+  ['triads', 'Triads'],
+  ['boxes', 'Box Shapes'],
+  ['shell-chords', 'Shell Chords'],
+  ['notes', 'Notes'],
+] as const;
+
+export type GuitarWorkbenchSection = typeof SECTIONS[number][0];
 
 export interface GuitarWorkbenchLocation {
   section: GuitarWorkbenchSection;
@@ -150,38 +158,22 @@ export default function GuitarWorkbench({
   return (
     <div className={`w-full min-h-screen bg-slate-950 ${section === 'boxes' ? '' : 'overflow-x-clip'}`}>
       <div className="sticky top-16 [.fullscreen-active_&]:top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800">
-        <div className="max-w-[1760px] mx-auto px-4 py-3 xl:px-6">
-          <div className="flex items-center justify-center gap-2 flex-wrap">
-            <button
-              onClick={() => navigate({ section: 'triads' })}
-              className={`px-4 py-2.5 min-h-[44px] rounded-lg text-sm font-semibold transition-colors border ${
-                section === 'triads'
-                  ? 'bg-blue-600 text-white border-blue-500'
-                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-              }`}
-            >
-              Triads
-            </button>
-            <button
-              onClick={() => navigate({ section: 'boxes' })}
-              className={`px-4 py-2.5 min-h-[44px] rounded-lg text-sm font-semibold transition-colors border ${
-                section === 'boxes'
-                  ? 'bg-blue-600 text-white border-blue-500'
-                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-              }`}
-            >
-              Box Shapes
-            </button>
-            <button
-              onClick={() => navigate({ section: 'notes' })}
-              className={`px-4 py-2.5 min-h-[44px] rounded-lg text-sm font-semibold transition-colors border ${
-                section === 'notes'
-                  ? 'bg-blue-600 text-white border-blue-500'
-                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-              }`}
-            >
-              Notes
-            </button>
+        <div className="max-w-[1760px] mx-auto px-1 py-3 sm:px-4 xl:px-6">
+          <div className="flex items-center justify-center gap-1 sm:gap-2 flex-wrap">
+            {SECTIONS.map(([id, label]) => (
+              <button
+                key={id}
+                aria-pressed={section === id}
+                onClick={() => navigate({ section: id })}
+                className={`px-1 min-[350px]:px-1.5 sm:px-4 py-2.5 min-h-[44px] rounded-lg text-[11px] min-[350px]:text-xs sm:text-sm font-semibold transition-colors border ${
+                  section === id
+                    ? 'bg-blue-600 text-white border-blue-500'
+                    : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -208,6 +200,7 @@ export default function GuitarWorkbench({
         />
       )}
 
+      {section === 'shell-chords' && <ShellChords />}
       {section === 'notes' && <NotesExplorer />}
     </div>
   );

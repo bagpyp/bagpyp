@@ -25,8 +25,8 @@ const BASE_PATH = '/projects/guitar';
  *   boxes  -> /projects/guitar/boxes/{family}
  */
 export function hrefForLocation(loc: GuitarWorkbenchLocation): string {
-  if (loc.section === 'notes') {
-    return `${BASE_PATH}/notes`;
+  if (loc.section === 'notes' || loc.section === 'shell-chords') {
+    return `${BASE_PATH}/${loc.section}`;
   }
   if (loc.section === 'triads') {
     const slug = loc.triadsView === 'by-key' ? 'bykey' : loc.triadsView === 'all' ? 'all' : 'byvoicing';

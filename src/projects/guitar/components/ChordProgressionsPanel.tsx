@@ -7,7 +7,7 @@ import { STRING_NAMES } from '../lib/constants';
 import type { PracticeProgression } from '../lib/progression-recommendations';
 import { getProgressionVoicing } from '../lib/progression-voicings';
 import CompactHorizontalFretboard from './CompactHorizontalFretboard';
-import styles from './ChordProgressionsPanel.module.css';
+import HarmonyPanel from './HarmonyPanel';
 import VoicingPositionSelector from './VoicingPositionSelector';
 
 interface ChordProgressionsPanelProps {
@@ -82,16 +82,7 @@ export default function ChordProgressionsPanel({
   }, [expandedId]);
 
   return (
-    <aside aria-label="Chord Progressions"
-      className={`${styles.panel} flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-800 text-left shadow-lg`}>
-      <header className="flex items-center justify-between gap-2 border-b border-slate-700 py-2 pl-4 pr-2">
-        <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-100">Chord Progressions</h2>
-          <p className="mt-1 text-sm text-sky-200">{selectionLabel}</p>
-        </div>
-        <button type="button" aria-label="Close chord progressions" onClick={onClose}
-          className="h-10 w-10 shrink-0 rounded text-xl text-slate-300 hover:bg-slate-700">×</button>
-      </header>
+    <HarmonyPanel title="Chord Progressions" side="right" selectionLabel={selectionLabel} onClose={onClose}>
       <div ref={list} className="relative space-y-2 overflow-y-auto overscroll-contain p-2">
         {!progressions.length && <p className="p-2 text-sm text-slate-300">
           No progression fits these notes. Add more notes or choose the full scale.
@@ -115,6 +106,6 @@ export default function ChordProgressionsPanel({
           );
         })}
       </div>
-    </aside>
+    </HarmonyPanel>
   );
 }

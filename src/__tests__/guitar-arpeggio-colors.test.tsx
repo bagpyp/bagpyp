@@ -42,7 +42,7 @@ it('stores the new color setting in links and reads older arpeggio links', () =>
     targets: [], shapes: true, labels: true, positionLabels: true, halos: true, rootFollowsMode: true,
     otherPositions: false,
   };
-  expect(writeBoxViewUrl(state)).toBe('arpeggio-colors=1');
+  expect(writeBoxViewUrl(state)).toBe('arpeggio-colors=1&root-follows-mode=1');
   expect(readBoxViewUrl('?arpeggio-colors=1').arpeggioColors).toBe(true);
   expect(readBoxViewUrl('?arpeggios=1').arpeggioColors).toBe(true);
 });

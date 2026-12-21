@@ -19,7 +19,8 @@ import ScalePatternFretboard, {
   type FretboardMarker,
   type FretboardOtherPositionNote,
 } from './ScalePatternFretboard';
-import { BoxControls, BoxFamilyControl, BoxViewHeader, ChordProgressionsControl, DisplaySwitch, getSegmentButtonClass, ModeRelationshipControl, SEGMENT_WRAPPER_CLASS } from './BoxViewControls';
+import { BoxControls, BoxFamilyControl, BoxViewHeader, CONTROL_LABEL_CLASS, HarmonyControls, DisplaySwitch, getSegmentButtonClass, ModeRelationshipControl, SEGMENT_WRAPPER_CLASS } from './BoxViewControls';
+import ScaleChordsPanel from './ScaleChordsPanel';
 import ChordProgressionsPanel from './ChordProgressionsPanel';
 import ModalBoxes from './ModalBoxes';
 import MiddlePinchModes from './MiddlePinchModes';
@@ -144,6 +145,7 @@ function ClassicBoxShapes({
   const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
   const [practiceOrdering, setPracticeOrdering] = useState(initialUrl.practiceOrdering ?? false);
   const [twoColumns, setTwoColumns] = useState(initialUrl.twoColumns ?? false);
+  const [showChords, setShowChords] = useState(initialUrl.chords ?? false);
   const [showProgressions, setShowProgressions] = useState(initialUrl.progressions ?? false);
   const [showNotesFromOtherPositions, setShowNotesFromOtherPositions] = useState(initialUrl.otherPositions ?? false);
   const [pinchTargets, setPinchTargets] = useState<number[]>(initialUrl.pinchTargets ?? []);
@@ -163,6 +165,7 @@ function ClassicBoxShapes({
       parent,
       mode,
       skeletonOnly: isMinorScaleFamily(scaleFamily) && !showStandaloneMinorTargets,
+      chords: showChords,
       progressions: showProgressions,
       arpeggioColors: arpeggioColorsOnly,
       practiceOrdering,
@@ -182,7 +185,7 @@ function ClassicBoxShapes({
     }
   }, [syncUrl, routeUrl, selectedMajorKey, tonalCenterMode, selectedSkeletonMode, minorModeIndex,
     showMinorTargets, showStandaloneMinorTargets, scaleFamily,
-    showProgressions, arpeggioColorsOnly, practiceOrdering, twoColumns,
+    showChords, showProgressions, arpeggioColorsOnly, practiceOrdering, twoColumns,
     singleTargetToneState, pinchTargets, showRectangleAndStack, showIntervalLabels, showPositionLabels, showRootHalos,
     rootFollowsMode, showNotesFromOtherPositions, hexatonicMode]);
   const majorCenterKey = useMemo(
@@ -297,9 +300,6 @@ function ClassicBoxShapes({
   [practiceOrdering, scaleFamily, displayPatterns, displayRootPitchClass, visibleTargetToneByPitchClass, minorDefinition]);
   const isPracticeOrdering = practiceOrdering && scaleFamily === 'pentatonic';
   const practiceRootCount = new Set(practiceSteps.map(step => `${step.stringIndex}-${step.rootFret}`)).size;
-  const fretboardEntries = isPracticeOrdering
-    ? practiceSteps.map(step => ({ shape: step.shape, step }))
-    : displayPatterns.map(shape => ({ shape, step: null }));
 
   const minorNoteLabels = useMemo(() => {
     if (!minorDefinition) return undefined;
@@ -570,6 +570,155 @@ function ClassicBoxShapes({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [selectKey, selectPinchMode, selectedSkeletonMode, scaleFamily, isMinorFamily, onSelectedMajorKeyChange, progressionRootKey, hexatonicMode, handleHeptatonicModeSelection, handleTonalCenterChange]);
 
+  const boards = useMemo(() => displayPatterns.map(shapeData => {
+    let patternForRender = shapeData.pattern;
+    const markers: FretboardMarker[] = [];
+    if (shapeData.skeleton) {
+      visibleTargetTones.forEach((tone) => {
+        const positions: [number, number][] = [];
+        patternForRender.forEach((frets, stringIndex) => frets.forEach((fret) => {
+          if (getPitchClassAtPosition(stringIndex, fret) === tone.pitchClass) {
+            positions.push([stringIndex, fret]);
+          }
+        }));
+        markers.push({ positions, stroke: tone.palette.inner, variant: 'vibe',
+          vibePalette: tone.palette, preferFlatName: tone.preferFlatName });
+      });
+      if (shapeData.skeleton.deformation.degreeShifts[10] === 1) {
+        const positions: [number, number][] = [];
+        shapeData.skeleton.pattern.forEach((frets, stringIndex) => frets.forEach((fret) => {
+          if ((getPitchClassAtPosition(stringIndex, fret) - getPitchClass(effectiveScaleKey) + 12) % 12 === 11) {
+            positions.push([stringIndex, fret]);
+          }
+        }));
+        markers.push({ positions, stroke: '#fbbf24', strokeWidth: 3, ringOffset: 4 });
+      }
+    }
+
+    if (activeScaleFamily === 'pentatonic' && !shapeData.skeleton && visibleTargetTones.length > 0) {
+      const mergedPattern = shapeData.pattern.map((stringFrets) => new Set(stringFrets));
+      const minFret = Math.max(0, shapeData.windowStart);
+      const maxFret = Math.min(BOX_FRET_COUNT, shapeData.windowEnd);
+      const minimumTargetsPerPitchClass = 2;
+      const focusFret = maxFret + 1;
+
+      visibleTargetTones.forEach((tone) => {
+        const targetPitchClass = tone.pitchClass;
+        const targetPositions: [number, number][] = [];
+        const targetPositionKeys = new Set<string>();
+
+        const addTargetPosition = (stringIndex: number, fret: number) => {
+          const key = `${stringIndex}:${fret}`;
+          if (targetPositionKeys.has(key)) {
+            return;
+          }
+          targetPositionKeys.add(key);
+          mergedPattern[stringIndex].add(fret);
+          targetPositions.push([stringIndex, fret]);
+        };
+
+        const matchesTargetPitchClass = (stringIndex: number, fret: number) =>
+          getPitchClassAtPosition(stringIndex, fret) === targetPitchClass;
+
+        // Primary pass: flood this target note inside the current box window.
+        for (let stringIndex = 0; stringIndex < 6; stringIndex++) {
+          // Include a target a semitone before this string's first
+          // pentatonic note, even just outside the window or at the nut.
+          const leadingFret = shapeData.pattern[stringIndex][0] - 1;
+          if (leadingFret >= 0 && matchesTargetPitchClass(stringIndex, leadingFret)) {
+            addTargetPosition(stringIndex, leadingFret);
+          }
+
+          for (let fret = minFret; fret <= maxFret; fret++) {
+            if (matchesTargetPitchClass(stringIndex, fret)) {
+              addTargetPosition(stringIndex, fret);
+            }
+          }
+        }
+
+        // Completion pass: guarantee at least two targets for each active tone.
+        let count = targetPositions.length;
+        while (count < minimumTargetsPerPitchClass) {
+          let bestCandidate: { stringIndex: number; fret: number; score: number } | null = null;
+
+          for (let stringIndex = 0; stringIndex < 6; stringIndex++) {
+            for (let fret = 0; fret <= BOX_FRET_COUNT; fret++) {
+              if (!matchesTargetPitchClass(stringIndex, fret)) {
+                continue;
+              }
+
+              const key = `${stringIndex}:${fret}`;
+              if (targetPositionKeys.has(key)) {
+                continue;
+              }
+
+              const score = Math.abs(fret - focusFret) + (fret < minFret ? 0.5 : 0);
+              if (
+                !bestCandidate
+                || score < bestCandidate.score
+                || (score === bestCandidate.score && fret < bestCandidate.fret)
+              ) {
+                bestCandidate = { stringIndex, fret, score };
+              }
+            }
+          }
+
+          if (!bestCandidate) {
+            break;
+          }
+
+          addTargetPosition(bestCandidate.stringIndex, bestCandidate.fret);
+          count += 1;
+        }
+
+        // In the open G major / E minor box, reach for F# at fret 4 on the D string.
+        if (minorCenterKey === 'E' && shapeData.shapeNumber === 1 && matchesTargetPitchClass(2, 4)) {
+          addTargetPosition(2, 4);
+        }
+
+        // The E strings always mirror in these box shapes, so a target
+        // borrowed onto one E string must appear on the other as well.
+        [...targetPositions].forEach(([stringIndex, fret]) => {
+          if (stringIndex === 0) {
+            addTargetPosition(5, fret);
+          } else if (stringIndex === 5) {
+            addTargetPosition(0, fret);
+          }
+        });
+
+        if (targetPositions.length > 0) {
+          markers.push({
+            positions: targetPositions,
+            stroke: tone.palette.inner,
+            strokeWidth: 2,
+            ringOffset: 3,
+            variant: 'vibe',
+            vibePalette: tone.palette,
+            preferFlatName: tone.preferFlatName,
+          });
+        }
+      });
+
+      patternForRender = mergedPattern.map(
+        (stringFrets) => [...stringFrets].sort((a, b) => a - b)
+      );
+    }
+
+    const rootPositionsForRender: [number, number][] = [];
+    patternForRender.forEach((stringFrets, stringIndex) => {
+      stringFrets.forEach((fret) => {
+        if (getPitchClassAtPosition(stringIndex, fret) === displayRootPitchClass) {
+          rootPositionsForRender.push([stringIndex, fret]);
+        }
+      });
+    });
+    return { shapeData, pattern: patternForRender, number: shapeData.shapeNumber, markers, rootPositionsForRender };
+  }), [displayPatterns, visibleTargetTones, effectiveScaleKey, activeScaleFamily, minorCenterKey, displayRootPitchClass]);
+
+  const fretboardEntries = isPracticeOrdering
+    ? practiceSteps.map(step => ({ board: boards.find(board => board.shapeData === step.shape)!, step }))
+    : boards.map(board => ({ board, step: null }));
+
   const title = selectedSkeletonMode ? selectionLabel : fretboardMode
     ? `${progressionRootKey} ${activeModeName}` : `${tonalCenterKey} ${scaleName}`;
 
@@ -632,7 +781,9 @@ function ClassicBoxShapes({
                 </ModeRelationshipControl>
               )}
               <BoxFamilyControl family={scaleFamily} onChange={handleScaleFamilyChange} />
-              <ChordProgressionsControl open={showProgressions} onToggle={() => setShowProgressions(current => !current)} />
+              <HarmonyControls chords={showChords} progressions={showProgressions}
+                onToggleChords={() => setShowChords(current => !current)}
+                onToggleProgressions={() => setShowProgressions(current => !current)} />
             </div>
 
             {minorDefinition && scaleFamily !== 'pentatonic' && (
@@ -658,17 +809,39 @@ function ClassicBoxShapes({
             {scaleFamily === 'pentatonic' && (
               <div className="mt-4 space-y-3 text-center">
                 <div className="flex flex-col items-center">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Pentatonic family
-                  </p>
-                  <div className={`${SEGMENT_WRAPPER_CLASS} max-sm:grid max-sm:grid-cols-2 [&>button]:max-sm:px-2`}>
-                    <button type="button" aria-pressed={!selectedSkeletonMode}
-                      onClick={() => { if (selectedSkeletonMode) setHexatonicMode('off'); }}
-                      className={getSegmentButtonClass(!selectedSkeletonMode)}>Ordinary pentatonic</button>
-                    <button type="button" aria-pressed={!!selectedSkeletonMode}
-                      onClick={() => { if (!selectedSkeletonMode) selectPinchMode('harmonic-minor', -1); }}
-                      className={getSegmentButtonClass(!!selectedSkeletonMode)}>Minor variants</button>
+                  <div className="grid w-full grid-cols-[2fr_1fr] items-start gap-2 sm:flex sm:flex-wrap sm:justify-center sm:gap-x-6 max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs">
+                    <div>
+                      <p className={CONTROL_LABEL_CLASS}>Pentatonic family</p>
+                      <div className={`${SEGMENT_WRAPPER_CLASS} max-sm:grid max-sm:grid-cols-2`}>
+                        <button type="button" aria-pressed={!selectedSkeletonMode}
+                          onClick={() => { if (selectedSkeletonMode) setHexatonicMode('off'); }}
+                          className={getSegmentButtonClass(!selectedSkeletonMode)}>Ordinary pentatonic</button>
+                        <button type="button" aria-pressed={!!selectedSkeletonMode}
+                          onClick={() => { if (!selectedSkeletonMode) selectPinchMode('harmonic-minor', -1); }}
+                          className={getSegmentButtonClass(!!selectedSkeletonMode)}>Minor variants</button>
+                      </div>
+                    </div>
+                    <div>
+                      <p className={CONTROL_LABEL_CLASS}>Practice</p>
+                      <div className={`${SEGMENT_WRAPPER_CLASS} gap-1 max-sm:grid`}>
+                        <button type="button" aria-pressed={practiceOrdering} className={getSegmentButtonClass(practiceOrdering)}
+                          onClick={() => setPracticeOrdering(current => !current)}>
+                          Practice ordering
+                        </button>
+                        {isPracticeOrdering && (
+                          <button type="button" aria-pressed={twoColumns} className={getSegmentButtonClass(twoColumns)}
+                            onClick={() => setTwoColumns(current => !current)}>
+                            Two columns
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
+                  {isPracticeOrdering && (
+                    <p className="mt-2 text-xs text-slate-300">
+                      String 6 → 1 · Behind the root, then toward the bridge · {practiceRootCount} roots · {practiceSteps.length} fretboards
+                    </p>
+                  )}
                   {selectedSkeletonMode && minorDefinition && minorNoteLabels && (
                     <p className="mt-2 flex flex-wrap justify-center gap-x-4 text-sm text-slate-300">
                       <span>Parent skeleton 1 · ♭3 · 4 · 5 · 7</span>
@@ -823,34 +996,6 @@ function ClassicBoxShapes({
                 </div>
               </div>
             )}
-                {scaleFamily === 'pentatonic' && <div className="mt-5 flex flex-col items-center gap-2 text-center">
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                  <button type="button" aria-pressed={practiceOrdering}
-                    onClick={() => setPracticeOrdering(current => !current)}
-                    className={`min-h-[52px] rounded-xl border px-7 py-3 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300 ${practiceOrdering
-                      ? 'border-sky-300 bg-sky-500 text-slate-950 shadow-lg shadow-sky-950/40'
-                      : 'border-sky-700 bg-slate-800 text-sky-100 hover:bg-sky-900'}`}>
-                    Practice ordering
-                    <span aria-hidden="true" className="ml-3 text-sm">{practiceOrdering ? 'On' : 'Off'}</span>
-                  </button>
-                  {isPracticeOrdering && <button type="button" aria-pressed={twoColumns}
-                    onClick={() => setTwoColumns(current => !current)}
-                    className={`min-h-[52px] rounded-xl border px-7 py-3 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300 ${twoColumns
-                      ? 'border-sky-300 bg-sky-500 text-slate-950 shadow-lg shadow-sky-950/40'
-                      : 'border-sky-700 bg-slate-800 text-sky-100 hover:bg-sky-900'}`}>
-                    Two columns
-                    <span aria-hidden="true" className="ml-3 text-sm">{twoColumns ? 'On' : 'Off'}</span>
-                  </button>}
-                  </div>
-                  <p className="text-sm text-slate-300">
-                    {isPracticeOrdering
-                      ? `String 6 → 1 · Behind the root, then toward the bridge · ${practiceRootCount} roots · ${practiceSteps.length} fretboards`
-                      : 'Practice the existing shapes around each root, from string 6 to string 1.'}
-                  </p>
-                  {isPracticeOrdering && <p className="text-xs text-slate-400">
-                    Each position stays fixed. Roots at the edge may have just one shape.
-                  </p>}
-                </div>}
           </BoxControls>
 
           <div className="relative mx-auto max-w-[1260px]">
@@ -858,11 +1003,8 @@ function ClassicBoxShapes({
                 <div className={isPracticeOrdering
                   ? `relative gap-5 ${twoColumns ? 'columns-2' : 'columns-1'}`
                   : 'relative flex flex-col gap-1'}>
-                {fretboardEntries.map(({ shape: shapeData, step }, stepIndex) => {
-                let patternForRender = shapeData.pattern;
-                const markers: FretboardMarker[] = [];
-                if (step) markers.push({ positions: [[step.stringIndex, step.rootFret]],
-                  stroke: '#7dd3fc', strokeWidth: 3, ringOffset: 9 });
+                {fretboardEntries.map(({ board, step }, stepIndex) => {
+                const { shapeData, pattern: patternForRender, markers, rootPositionsForRender } = board;
                 const focusedShapeOverlays = (activeScaleFamily === 'pentatonic' || isMinorFamily) && showRectangleAndStack
                   ? buildBoxOverlays(shapeData, patternMajorKey)
                   : [];
@@ -885,145 +1027,6 @@ function ClassicBoxShapes({
                   ...faintOtherShapeOverlays,
                   ...focusedShapeOverlays,
                 ];
-                if (shapeData.skeleton) {
-                  visibleTargetTones.forEach((tone) => {
-                    const positions: [number, number][] = [];
-                    patternForRender.forEach((frets, stringIndex) => frets.forEach((fret) => {
-                      if (getPitchClassAtPosition(stringIndex, fret) === tone.pitchClass) {
-                        positions.push([stringIndex, fret]);
-                      }
-                    }));
-                    markers.push({ positions, stroke: tone.palette.inner, variant: 'vibe',
-                      vibePalette: tone.palette, preferFlatName: tone.preferFlatName });
-                  });
-                  if (shapeData.skeleton.deformation.degreeShifts[10] === 1) {
-                    const positions: [number, number][] = [];
-                    shapeData.skeleton.pattern.forEach((frets, stringIndex) => frets.forEach((fret) => {
-                      if ((getPitchClassAtPosition(stringIndex, fret) - getPitchClass(effectiveScaleKey) + 12) % 12 === 11) {
-                        positions.push([stringIndex, fret]);
-                      }
-                    }));
-                    markers.push({ positions, stroke: '#fbbf24', strokeWidth: 3, ringOffset: 4 });
-                  }
-                }
-
-                if (activeScaleFamily === 'pentatonic' && !shapeData.skeleton && visibleTargetTones.length > 0) {
-                  const mergedPattern = shapeData.pattern.map((stringFrets) => new Set(stringFrets));
-                  const minFret = Math.max(0, shapeData.windowStart);
-                  const maxFret = Math.min(BOX_FRET_COUNT, shapeData.windowEnd);
-                  const minimumTargetsPerPitchClass = 2;
-                  const focusFret = maxFret + 1;
-
-                  visibleTargetTones.forEach((tone) => {
-                    const targetPitchClass = tone.pitchClass;
-                    const targetPositions: [number, number][] = [];
-                    const targetPositionKeys = new Set<string>();
-
-                    const addTargetPosition = (stringIndex: number, fret: number) => {
-                      const key = `${stringIndex}:${fret}`;
-                      if (targetPositionKeys.has(key)) {
-                        return;
-                      }
-                      targetPositionKeys.add(key);
-                      mergedPattern[stringIndex].add(fret);
-                      targetPositions.push([stringIndex, fret]);
-                    };
-
-                    const matchesTargetPitchClass = (stringIndex: number, fret: number) =>
-                      getPitchClassAtPosition(stringIndex, fret) === targetPitchClass;
-
-                    // Primary pass: flood this target note inside the current box window.
-                    for (let stringIndex = 0; stringIndex < 6; stringIndex++) {
-                      // Include a target a semitone before this string's first
-                      // pentatonic note, even just outside the window or at the nut.
-                      const leadingFret = shapeData.pattern[stringIndex][0] - 1;
-                      if (leadingFret >= 0 && matchesTargetPitchClass(stringIndex, leadingFret)) {
-                        addTargetPosition(stringIndex, leadingFret);
-                      }
-
-                      for (let fret = minFret; fret <= maxFret; fret++) {
-                        if (matchesTargetPitchClass(stringIndex, fret)) {
-                          addTargetPosition(stringIndex, fret);
-                        }
-                      }
-                    }
-
-                    // Completion pass: guarantee at least two targets for each active tone.
-                    let count = targetPositions.length;
-                    while (count < minimumTargetsPerPitchClass) {
-                      let bestCandidate: { stringIndex: number; fret: number; score: number } | null = null;
-
-                      for (let stringIndex = 0; stringIndex < 6; stringIndex++) {
-                        for (let fret = 0; fret <= BOX_FRET_COUNT; fret++) {
-                          if (!matchesTargetPitchClass(stringIndex, fret)) {
-                            continue;
-                          }
-
-                          const key = `${stringIndex}:${fret}`;
-                          if (targetPositionKeys.has(key)) {
-                            continue;
-                          }
-
-                          const score = Math.abs(fret - focusFret) + (fret < minFret ? 0.5 : 0);
-                          if (
-                            !bestCandidate
-                            || score < bestCandidate.score
-                            || (score === bestCandidate.score && fret < bestCandidate.fret)
-                          ) {
-                            bestCandidate = { stringIndex, fret, score };
-                          }
-                        }
-                      }
-
-                      if (!bestCandidate) {
-                        break;
-                      }
-
-                      addTargetPosition(bestCandidate.stringIndex, bestCandidate.fret);
-                      count += 1;
-                    }
-
-                    // In the open G major / E minor box, reach for F# at fret 4 on the D string.
-                    if (minorCenterKey === 'E' && shapeData.shapeNumber === 1 && matchesTargetPitchClass(2, 4)) {
-                      addTargetPosition(2, 4);
-                    }
-
-                    // The E strings always mirror in these box shapes, so a target
-                    // borrowed onto one E string must appear on the other as well.
-                    [...targetPositions].forEach(([stringIndex, fret]) => {
-                      if (stringIndex === 0) {
-                        addTargetPosition(5, fret);
-                      } else if (stringIndex === 5) {
-                        addTargetPosition(0, fret);
-                      }
-                    });
-
-                    if (targetPositions.length > 0) {
-                      markers.push({
-                        positions: targetPositions,
-                        stroke: tone.palette.inner,
-                        strokeWidth: 2,
-                        ringOffset: 3,
-                        variant: 'vibe',
-                        vibePalette: tone.palette,
-                        preferFlatName: tone.preferFlatName,
-                      });
-                    }
-                  });
-
-                  patternForRender = mergedPattern.map(
-                    (stringFrets) => [...stringFrets].sort((a, b) => a - b)
-                  );
-                }
-
-                const rootPositionsForRender: [number, number][] = [];
-                patternForRender.forEach((stringFrets, stringIndex) => {
-                  stringFrets.forEach((fret) => {
-                    if (getPitchClassAtPosition(stringIndex, fret) === displayRootPitchClass) {
-                      rootPositionsForRender.push([stringIndex, fret]);
-                    }
-                  });
-                });
                 return (
                   <div key={step?.id ?? shapeData.shapeNumber} className={step ? 'mb-4 break-inside-avoid rounded-xl border border-sky-900/60 bg-slate-900/30 p-2 sm:p-3' : undefined}>
                   {step && <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-slate-300">
@@ -1039,7 +1042,8 @@ function ClassicBoxShapes({
                     rootPositions={rootPositionsForRender}
                     rootPitchClassOverride={displayRootPitchClass}
                     otherPositionNotes={otherPositionNotesByPatternId.get(shapeData.id)}
-                    markers={markers}
+                    markers={step ? [{ positions: [[step.stringIndex, step.rootFret]],
+                      stroke: '#7dd3fc', strokeWidth: 3, ringOffset: 9 }, ...markers] : markers}
                     shapeOverlays={shapeOverlaysForRender}
                     pitchClassLabels={pitchClassLabels}
                     showRootHalos={showRootHalos}
@@ -1053,6 +1057,12 @@ function ClassicBoxShapes({
                 })}
               </div>
             </div>
+            {showChords && (
+              <ScaleChordsPanel tonic={progressionRootKey} selectionLabel={selectionLabel}
+                boxes={boards} scale={fretboardMode?.pitchClasses ?? minorDefinition?.intervals.map(interval =>
+                  (displayRootPitchClass + interval) % 12)}
+                onClose={() => setShowChords(false)} />
+            )}
             {showProgressions && (
               <ChordProgressionsPanel
                 selectionLabel={selectionLabel}

@@ -100,11 +100,32 @@ export function ModeRelationshipControl({ relative, onChange, children }: {
   </div>;
 }
 
-export function ChordProgressionsControl({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export function HarmonyControls({ chords, progressions, onToggleChords, onToggleProgressions }: {
+  chords: boolean;
+  progressions: boolean;
+  onToggleChords: () => void;
+  onToggleProgressions: () => void;
+}) {
+  const panels = [
+    { id: 'chords', label: 'Chords', open: chords, toggle: onToggleChords },
+    { id: 'progressions', label: 'Chord Progressions', open: progressions, toggle: onToggleProgressions },
+  ];
   return <div className="text-center">
-    <p className={CONTROL_LABEL_CLASS}>Chords</p>
-    <div className={SEGMENT_WRAPPER_CLASS}>
-      <button type="button" aria-pressed={open} className={getSegmentButtonClass(open)} onClick={onToggle}>Chord Progressions</button>
+    <p className={CONTROL_LABEL_CLASS}>Harmony</p>
+    <div className={`${SEGMENT_WRAPPER_CLASS} gap-1 [&>button]:px-3`}>
+      {panels.map(({ id, label, open, toggle }) => (
+        <button key={id} id={`${id}-toggle`} type="button" aria-pressed={open}
+          aria-controls={open ? `${id}-panel` : undefined} className={getSegmentButtonClass(open)}
+          onClick={() => {
+            toggle();
+            if (!open) requestAnimationFrame(() => {
+              const panel = document.getElementById(`${id}-panel`);
+              if (panel && getComputedStyle(panel).position === 'static') {
+                panel.scrollIntoView?.({ block: 'center' });
+              }
+            });
+          }}>{label}</button>
+      ))}
     </div>
     <p className="mt-1 text-xs text-slate-400">Chords follow the notes on the boards.</p>
   </div>;

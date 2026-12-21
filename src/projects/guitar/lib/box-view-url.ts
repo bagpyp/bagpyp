@@ -11,6 +11,7 @@ export interface BoxViewUrlState {
   mode: string;
   skeletonOnly: boolean;
   progressions: boolean;
+  chords?: boolean;
   arpeggioColors: boolean;
   practiceOrdering?: boolean;
   twoColumns?: boolean;
@@ -60,6 +61,7 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   if (query.get('tones') === 'skeleton') view.skeletonOnly = true;
   const panels = query.get('panels')?.split(',') ?? [];
   view.progressions = panels.includes('progressions');
+  view.chords = panels.includes('chords');
   view.arpeggioColors = query.get('arpeggio-colors') === '1' || query.get('arpeggios') === '1';
   view.practiceOrdering = query.get('practice-ordering') === '1';
   view.twoColumns = query.get('practice-columns') === '2';
@@ -80,6 +82,11 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   return view;
 }
 
+export function writeHarmonyPanels(query: URLSearchParams, { chords, progressions }: Pick<BoxViewUrlState, 'chords' | 'progressions'>) {
+  const panels = [chords && 'chords', progressions && 'progressions'].filter(Boolean);
+  if (panels.length) query.set('panels', panels.join(','));
+}
+
 export function writeBoxViewUrl(state: BoxViewUrlState): string {
   const query = new URLSearchParams();
   const key = usesRelativeMinorUrlKey(state) ? getRelativeMinorKeyFromMajor(state.key) : state.key;
@@ -88,7 +95,7 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   if (state.parent !== 'diatonic') query.set('parent', state.parent);
   if (state.mode !== 'off' || state.parent !== 'diatonic') query.set('mode', state.mode);
   if (state.skeletonOnly) query.set('tones', 'skeleton');
-  if (state.progressions) query.set('panels', 'progressions');
+  writeHarmonyPanels(query, state);
   if (state.arpeggioColors) query.set('arpeggio-colors', '1');
   if (state.practiceOrdering) query.set('practice-ordering', '1');
   if (state.twoColumns) query.set('practice-columns', '2');

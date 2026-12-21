@@ -2,12 +2,13 @@
 
 import ModeAccent, { getModeAccent } from './ModeAccent';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import ScaleChordsPanel from './ScaleChordsPanel';
 import ChordProgressionsPanel from './ChordProgressionsPanel';
 import { getProgressionsForNotes } from '../lib/progression-recommendations';
-import { BoxControls, BoxFamilyControl, BoxViewHeader, ChordProgressionsControl, CONTROL_LABEL_CLASS, DisplaySwitch, getSegmentButtonClass, ModeRelationshipControl, SEGMENT_WRAPPER_CLASS } from './BoxViewControls';
+import { BoxControls, BoxFamilyControl, BoxViewHeader, HarmonyControls, CONTROL_LABEL_CLASS, DisplaySwitch, getSegmentButtonClass, ModeRelationshipControl, SEGMENT_WRAPPER_CLASS } from './BoxViewControls';
 import ScalePatternFretboard, { type FretboardMarker } from './ScalePatternFretboard';
 import { getNoteName, getPitchClass, normalizeMajorKeyName, type CagedForm } from '../lib/box-shapes';
-import { readBoxViewUrl } from '../lib/box-view-url';
+import { readBoxViewUrl, writeHarmonyPanels } from '../lib/box-view-url';
 import { getModalFingerings } from '../lib/modal-fingerings';
 import { DIMENSIONS } from '../lib/fretboard-dimensions';
 import { getFretPosition } from '../lib/fretboard-physics';
@@ -64,6 +65,7 @@ function initialPractice(search: string, key: string) {
     previous: null as { choice: SkeletonChoice; key: string } | null,
     labels: settings.labels ?? true, shapes: settings.shapes ?? true, halos: settings.halos ?? true,
     positions: settings.positionLabels ?? true, others: settings.otherPositions ?? false,
+    chords: settings.chords ?? false,
     progressions: settings.progressions ?? false, arpeggio: settings.arpeggioColors ?? false, twoColumns: settings.twoColumns ?? false,
   };
 }
@@ -88,7 +90,7 @@ function practiceSearch(key: string, practice: Practice) {
   if (!practice.halos) params.set('halos', '0');
   if (!practice.positions) params.set('position-labels', '0');
   if (practice.others) params.set('other-positions', '1');
-  if (practice.progressions) params.set('panels', 'progressions');
+  writeHarmonyPanels(params, practice);
   if (practice.arpeggio) params.set('arpeggio-colors', '1');
   if (practice.twoColumns) params.set('practice-columns', '2');
   return params.toString();
@@ -159,7 +161,13 @@ function ScrollableNeck({ title, start, end, children }: {
   );
 }
 
-function ModalBoards({ reference, tonic, practice }: { reference: string; tonic: string; practice: Practice }) {
+function ModalBoards({ reference, tonic, practice, selectionLabel, closeChords }: {
+  reference: string;
+  tonic: string;
+  practice: Practice;
+  selectionLabel: string;
+  closeChords: () => void;
+}) {
   const { choice, layer, others } = practice;
   const { mode, primitive, degree, altered } = choice;
   const root = getPitchClass(tonic);
@@ -217,6 +225,11 @@ function ModalBoards({ reference, tonic, practice }: { reference: string; tonic:
           );
         })}
       </div>
+      {practice.chords && (
+        <ScaleChordsPanel tonic={tonic} selectionLabel={selectionLabel} onClose={closeChords}
+          scale={mode.intervals.map(interval => (root + interval) % 12)}
+          boxes={boxes.map((box, index) => ({ number: box.number, pattern: patterns[index] }))} />
+      )}
     </section>
   );
 }
@@ -352,6 +365,7 @@ export default function ModalBoxes({
 
   const parent = displayNote(notes[(7 - mode.parentDegree) % 7]);
   const modeName = displayNote(tonic) + ' ' + mode.name;
+  const selectionLabel = layer === 'full' ? modeName : `${modeName} · ${degrees.map(d => displayNote(notes[d])).join(' ')}`;
   const activeAccent = getModeAccent(tonic, mode.parentDegree, mode.intervals);
   const mirrorAccent = getModeAccent(key, mirror.parentDegree, mirror.intervals);
   return (
@@ -392,7 +406,9 @@ export default function ModalBoxes({
               {parallel ? `Fixed tonic · ${displayNote(tonic)}` : `Fixed shapes · ${displayNote(reference)} major`}
             </ModeRelationshipControl>
             <BoxFamilyControl family="major" onChange={onSelectPentatonic} />
-            <ChordProgressionsControl open={practice.progressions} onToggle={() => update({ progressions: !practice.progressions })} />
+            <HarmonyControls chords={practice.chords} progressions={practice.progressions}
+              onToggleChords={() => update({ chords: !practice.chords })}
+              onToggleProgressions={() => update({ progressions: !practice.progressions })} />
           </div>
 
           <section aria-label="Skeleton selection" className="mx-auto mt-4 max-w-4xl text-center">
@@ -480,10 +496,11 @@ export default function ModalBoxes({
           </section>
         </BoxControls>
         <div className="relative mx-auto max-w-[1260px]">
-          <ModalBoards reference={reference} tonic={tonic} practice={practice} />
+          <ModalBoards reference={reference} tonic={tonic} practice={practice}
+            selectionLabel={selectionLabel} closeChords={() => update({ chords: false })} />
           {practice.progressions && (
             <ChordProgressionsPanel
-              selectionLabel={layer === 'full' ? modeName : `${modeName} · ${degrees.map(d => displayNote(notes[d])).join(' ')}`}
+              selectionLabel={selectionLabel}
               progressions={getProgressionsForNotes(tonic, degrees.map(d => mode.intervals[d]),
                 moving.filter(d => degrees.includes(d)).map(d => mode.intervals[d]))}
               onClose={() => update({ progressions: false })}

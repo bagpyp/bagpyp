@@ -77,7 +77,7 @@ it('opens the familiar five G major positions and builds the scale from two opti
 });
 
 it('shows colored parent degrees for relative skeleton choices and the locked parallel tonic', () => {
-  renderModal();
+  renderModal('?lock=relative');
   const modeSelect = screen.getByRole('combobox', { name: 'Practice mode' });
   const lydian = (tonic: string) => within(modeSelect).getByRole('option', { name: `IV · ${tonic} Lydian` });
   expect(lydian('C')).toHaveStyle({ color: '#ef4444' });
@@ -87,7 +87,7 @@ it('shows colored parent degrees for relative skeleton choices and the locked pa
 });
 
 it('keeps the same physical Y dots for G major and E minor with their own triads', () => {
-  renderModal();
+  renderModal('?lock=relative');
   click('Arpeggio colors');
   selectLayer('skeleton');
   const original = boards();
@@ -131,7 +131,7 @@ it('keeps the original D Mixolydian link and independently positioned necks thro
 });
 
 it('reaches all 18 modes on a frozen X skeleton and also supports a locked tonic', () => {
-  renderModal();
+  renderModal('?lock=relative');
   click('X · A minor');
   const original = boards();
   const options = () => within(screen.getByRole('combobox', { name: 'Practice mode' })).getAllByRole('option');

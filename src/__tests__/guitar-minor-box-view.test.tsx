@@ -71,10 +71,10 @@ it('offers Relative and Parallel directly and restores the selection from a shar
     fireEvent.click(relative);
     expect(relative).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: 'G Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
-    expect(window.location.search).not.toContain('root-follows-mode=0');
+    expect(window.location.search).toContain('root-follows-mode=1');
     fireEvent.click(parallel);
     expect(parallel).toHaveAttribute('aria-pressed', 'true');
-    expect(window.location.search).toContain('root-follows-mode=0');
+    expect(window.location.search).not.toContain('root-follows-mode');
     expect(screen.getByRole('heading', { name: 'C Phrygian Dominant - 5 Box Shapes' })).toBeInTheDocument();
   } finally {
     window.history.replaceState(null, '', '/');
@@ -83,6 +83,7 @@ it('offers Relative and Parallel directly and restores the selection from a shar
 
 it('underlines each parent-degree numeral with its modal tonic color across both pentatonic families', () => {
   render(<Workbench initialKey="G" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   const button = (name: string) => screen.getByRole('button', { name });
   const accent = (mode: string, numeral: string, color: string) =>
     expect(within(button(mode)).getByText(numeral)).toHaveStyle({ '--tonic-color': color });
@@ -105,6 +106,7 @@ it('underlines each parent-degree numeral with its modal tonic color across both
 
 it('accentuates exactly the modes with a perfect fifth and keeps every mode selectable', () => {
   render(<Workbench />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   const stable = ['Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian',
     'Harmonic Minor', 'Dorian ♯4', 'Phrygian Dominant', 'Lydian ♯2',
     'Melodic Minor', 'Dorian ♭2', 'Lydian Dominant', 'Mixolydian ♭6'];
@@ -193,7 +195,7 @@ it.each([false, true])('selects diatonic modes with 0–7 without toggling them 
       expect(screen.getAllByTestId('box').map(box => box.outerHTML)).toEqual(boxes);
 
       fireEvent.keyDown(document, { key: '0' });
-      expect(screen.getByRole('button', { name: 'Off', pressed: true })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: / (major|minor) pentatonic$/, pressed: true })).toBeInTheDocument();
       expect(new URLSearchParams(window.location.search).has('mode')).toBe(false);
       // Keyboard selection uses the same pitches, root, and labels as the mode button.
       fireEvent.click(screen.getByRole('button', { name: mode }));
@@ -224,7 +226,7 @@ it.each([
       expect(search.get('key') ?? 'G').toBe(key);
       expect(search.get('center') ?? 'major').toBe(center);
       expect(search.get('mode') ?? 'off').toBe(mode);
-      expect(screen.getByRole('button', { name: mode === 'off' ? 'Off' : 'Dorian', pressed: true })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: mode === 'off' ? `${key} ${center} pentatonic` : 'Dorian', pressed: true })).toBeInTheDocument();
       expect(screen.getAllByTestId('box').map(box => box.dataset.pattern)).toEqual(originalPatterns);
     };
 
@@ -340,6 +342,7 @@ it('collapses the whole box controls panel and restores the current selection', 
 
 it('changes from the relative pentatonic pair to three parallel minor scales', () => {
   render(<Workbench />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   // Hidden pentatonic target and mode choices must not leak into the new scales.
   fireEvent.click(screen.getByRole('button', { name: 'Dorian' }));
   selectPinchParent('Harmonic Minor');
@@ -361,7 +364,7 @@ it('changes from the relative pentatonic pair to three parallel minor scales', (
   fireEvent.click(screen.getByRole('button', { name: 'Ordinary pentatonic' }));
   fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
   expectScale([0, 2, 3, 5, 7, 8, 10]);
-  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  fireEvent.click(screen.getByRole('button', { name: 'A minor pentatonic' }));
   expect(screen.getByRole('heading', { name: 'A Minor Pentatonic - 5 Box Shapes' })).toBeInTheDocument();
 });
 
@@ -370,6 +373,7 @@ it.each([
   { family: 'Harmonic Minor', aString: [0, 2, 3] },
 ])('completes open E $family position 1 at the fourth fret', ({ family, aString }) => {
   render(<Workbench initialKey="G" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent(family);
   const firstBox = () => screen.getAllByTestId('box')[0].dataset;
   const { pattern, markers, overlays } = firstBox();
@@ -388,6 +392,7 @@ it.each([
 
 it('keeps the open A harmonic minor box playable without sixth connectors', () => {
   render(<Workbench />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent('Harmonic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
@@ -432,6 +437,7 @@ it('moves the open A melodic minor box 4 sixth onto the D string when it falls b
 
 it('places the A melodic sixth before the blue stack seventh without adding connector lines', () => {
   render(<Workbench />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent('Melodic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const skeletonOverlays = screen.getAllByTestId('box').map((box) => box.dataset.overlays);
@@ -453,6 +459,7 @@ it('places the A melodic sixth before the blue stack seventh without adding conn
 it.each(['harmonic-minor', 'melodic-minor'] as const)(
   'shows all seven notes in every %s heptatonic mode', (family) => {
     render(<Workbench initialKey="C" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
     fireEvent.click(screen.getByRole('button', { name: 'Minor variants' }));
 
     MINOR_MODE_NAMES[family].forEach((name, index) => {
@@ -466,6 +473,7 @@ it.each(['harmonic-minor', 'melodic-minor'] as const)(
 
 it('enters harmonic minor from a major center and returns to the skeleton with Off', () => {
   render(<Workbench initialKey="C" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent('Harmonic Minor');
   expect(screen.getByRole('heading', { name: 'A Harmonic Minor - 5 Box Shapes' })).toBeInTheDocument();
   expectScale([0, 2, 3, 5, 7, 8, 11]);
@@ -490,6 +498,7 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
   expectScale([0, 3, 5, 7, 11]);
   expect(baseGeometry()).toEqual(originalOverlays);
   fireEvent.click(screen.getByRole('button', { name: 'Pentatonic' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent('Melodic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Lydian Dominant' }));
   expect(screen.getByRole('heading', { name: 'D Lydian Dominant - 5 Box Shapes' })).toBeInTheDocument();
@@ -503,6 +512,7 @@ it('keeps melodic minor geometry fixed while rotating through its modes', () => 
 
 it('shows Phrygian Dominant over the same harmonic-minor skeleton', () => {
   render(<Workbench initialKey="C" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent('Harmonic Minor');
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
   const positions = screen.getAllByTestId('box').map((box) => box.dataset.pattern);
@@ -546,6 +556,7 @@ it('restores the key, parent, and full mode from a shareable URL', () => {
   window.history.replaceState(null, '', '/projects/guitar/boxes/pentatonic');
   const first = render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic"
     syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
   selectPinchParent('Harmonic Minor');
   expect(window.location.search).toContain('parent=harmonic-minor');
   expect(window.location.search).toContain('mode=harmonic-minor');
@@ -639,7 +650,7 @@ it('keeps the F middle pinch intact between C Phrygian Dominant and C Mixolydian
     expect(boards().map(box => box.dataset.overlays)).toEqual(overlays);
     boards().forEach((box, index) => expect(box).toBe(original[index]));
     expect(window.location.search).toContain('key=A&center=minor');
-    expect(window.location.search).toContain('root-follows-mode=0');
+    expect(window.location.search).not.toContain('root-follows-mode');
   } finally {
     window.history.replaceState(null, '', '/');
   }
@@ -663,13 +674,13 @@ it('opens A Dorian ♭2 on the G melodic minor skeleton with the tonic as a targ
   fireEvent.click(screen.getByText('Show interval labels'));
   expect(JSON.parse(box.dataset.labels!)).toEqual({ 0: 'C', 2: 'D', 4: 'E', 6: 'F#', 7: 'G', 9: 'A', 10: 'Bb' });
   expect(window.location.search).toContain('key=A&center=minor');
-  expect(window.location.search).toContain('root-follows-mode=0');
+  expect(window.location.search).not.toContain('root-follows-mode');
   window.history.replaceState(null, '', '/');
 });
 
 it('shows all seven notes when an older mode URL requests the skeleton', () => {
   window.history.replaceState(null, '',
-    '/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=harmonic-minor&mode=phrygian-dominant&tones=skeleton');
+    '/projects/guitar/boxes/pentatonic?key=A&center=minor&parent=harmonic-minor&mode=phrygian-dominant&tones=skeleton&root-follows-mode=1');
   render(<GuitarWorkbench initialSection="boxes" boxFamily="pentatonic"
     syncBoxUrl routeUrl="/projects/guitar/boxes/pentatonic" />);
 
@@ -699,11 +710,9 @@ function verifyLoopsAgainstBoards() {
 it.each([true, false])('matches every mode and its targets to the playing notes with root following %s', follows => {
   render(<Workbench initialKey="A" />);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  if (!follows) {
-    click('Parallel');
-  }
+  click(follows ? 'Relative' : 'Parallel');
   click('Chord Progressions');
-  for (const mode of ['Off', 'Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian']) {
+  for (const mode of ['A major pentatonic', 'Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian']) {
     click(mode);
     verifyLoopsAgainstBoards();
   }
@@ -741,6 +750,7 @@ it.each([true, false])('matches every mode and its targets to the playing notes 
 it('switches sixths in one column and keeps number keys inside the chosen row', () => {
   render(<Workbench initialKey="A" />);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Relative');
   click('Minor variants');
   click('Chord Progressions');
   click('Phrygian Dominant');

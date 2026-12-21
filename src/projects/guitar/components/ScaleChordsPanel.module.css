@@ -1,0 +1,70 @@
+.choice, .arrow {
+  min-height: 2rem;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 0.375rem;
+  color: #cbd5e1;
+}
+
+.choice {
+  flex: 1;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.arrow {
+  min-width: 2rem;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.choice:disabled, .arrow:disabled {
+  opacity: 0.35;
+}
+
+.choice:hover:enabled, .arrow:hover:enabled {
+  background: #334155;
+}
+
+.choice[aria-pressed='true'] {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  background: #0c4a6e;
+}
+
+.chord {
+  display: grid;
+  grid-template-columns: 3.75rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.625rem 0.375rem 0.25rem;
+  background: #0f172a;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  text-align: left;
+}
+
+.chord:hover {
+  border-color: #64748b;
+}
+
+.chord[aria-pressed='true'] {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--root) 14%, #0f172a), #0f172a);
+  border-color: color-mix(in srgb, var(--root) 62%, #334155);
+}
+
+.numeral {
+  justify-self: center;
+  min-width: 1.25rem;
+  border-bottom: 2px solid var(--root);
+  color: color-mix(in srgb, var(--root) 67%, white);
+  font: 600 1rem/1.4 Georgia, serif;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.numeral sup {
+  font: 600 0.65rem/1 system-ui, sans-serif;
+  margin-left: 1px;
+}

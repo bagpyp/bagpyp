@@ -19,6 +19,7 @@ interface CompactHorizontalFretboardProps {
   boardWidth?: number;
   fretRange: { start: number; end: number };
   neighbors?: NeighborNote[];
+  scalePattern?: number[][];
   showIntervalLabels?: boolean;
 }
 
@@ -44,6 +45,7 @@ export default function CompactHorizontalFretboard({
   boardWidth,
   fretRange,
   neighbors = [],
+  scalePattern,
   showIntervalLabels = DEFAULT_TRIAD_SETTINGS.showIntervalLabels,
 }: CompactHorizontalFretboardProps) {
   const startFret = fretRange.start;
@@ -175,6 +177,11 @@ export default function CompactHorizontalFretboard({
           />
         );
       })}
+
+      {scalePattern?.map((row, string) => row.map(fret => (
+        <circle key={`scale-${string}-${fret}`} cx={notePositionX(fret)} cy={stringY(string)}
+          r={4.5} fill="#172033" fillOpacity={0.75} stroke="#bae6fd" strokeOpacity={0.68} strokeWidth={1.2} />
+      )))}
 
       {neighbors.map(n => {
         const cy = stringY(n.globalStringIdx);

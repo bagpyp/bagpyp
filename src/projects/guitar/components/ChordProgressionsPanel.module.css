@@ -1,6 +1,7 @@
 .panel {
   width: min(100%, 28rem);
   margin: 1rem auto 0;
+  scroll-margin-top: 8.5rem;
   max-height: max(16rem, 75dvh);
 }
 
@@ -19,6 +20,11 @@
     margin: 0;
   }
 
+  .left {
+    left: auto;
+    right: calc(50% + var(--edge));
+  }
+
   :global(.fullscreen-active) .panel {
     --edge: 672px;
     --top: 5rem;
@@ -30,6 +36,7 @@
     position: static;
     width: min(100%, 28rem);
     margin: 1rem auto 0;
+  scroll-margin-top: 8.5rem;
     max-height: 75dvh;
   }
 }

@@ -56,8 +56,8 @@ function BoxShapesWithKey({ initialMinorKey }: { initialMinorKey: string }) {
 
 function renderMinorBoxes(initialMinorKey: string) {
   render(<BoxShapesWithKey initialMinorKey={initialMinorKey} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Aeolian' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Relative' }));
+  fireEvent.click(screen.getByRole('button', { name: `${initialMinorKey} minor pentatonic` }));
 }
 
 function firstBox() {
@@ -170,8 +170,7 @@ describe('pentatonic box arpeggio colors', () => {
   ])('colors the $name arpeggio without removing any notes', ({ minor, chord }) => {
     render(<BoxShapesWithKey initialMinorKey="E" />);
     if (minor) {
-      fireEvent.click(button('Aeolian'));
-      fireEvent.click(button('Off'));
+      fireEvent.click(button('E minor pentatonic'));
     }
 
     const original = boxPatterns();

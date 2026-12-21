@@ -688,7 +688,7 @@ function ClassicBoxShapes({
                       perfectFifthLegendId={perfectFifthLegendId} />
                   ) : (
                     <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-lg bg-slate-800/85 p-1.5 shadow-inner shadow-black/40 ring-1 ring-white/10">
-                      <div className="flex flex-col gap-1">
+                      <div className="grid min-h-11 grid-rows-2 self-stretch">
                         {(['major', 'minor'] as const).map(center => {
                           const major = center === 'major';
                           const root = major ? majorCenterKey : minorCenterKey;
@@ -702,9 +702,10 @@ function ClassicBoxShapes({
                                 handleTonalCenterChange(center);
                                 setHexatonicMode('off');
                               }}
-                              className={`min-h-8 min-w-11 rounded-md px-3 text-sm font-bold focus-visible:outline focus-visible:outline-sky-300 ${active ? 'ring-2 ring-inset ring-white' : 'bg-slate-900 hover:bg-slate-700'}`}
-                              style={active ? { backgroundColor: color.bg, color: '#0f172a' } : { color: color.bg }}>
-                              {major ? 'M' : 'm'}
+                              className={`flex min-h-0 min-w-11 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-sky-300 ${active
+                                ? 'bg-slate-700 ring-1 ring-inset ring-slate-400'
+                                : 'bg-slate-900/60 hover:bg-slate-700'}`}>
+                              <ModeAccent accent={{ numeral: major ? 'M' : 'm', color: color.bg }} centered />
                             </button>
                           );
                         })}

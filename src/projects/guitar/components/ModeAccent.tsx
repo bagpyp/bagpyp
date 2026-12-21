@@ -14,9 +14,12 @@ export function getModeAccent(tonic: string, degree: number, intervals: readonly
   return { numeral, color: getPitchClassColor(getPitchClass(tonic)).bg, chord: `${tonic} ${quality}` };
 }
 
-export default function ModeAccent({ accent }: { accent: ReturnType<typeof getModeAccent> }) {
+export default function ModeAccent({ accent, centered = false }: {
+  accent: Pick<ReturnType<typeof getModeAccent>, 'numeral' | 'color'>;
+  centered?: boolean;
+}) {
   return (
-    <span aria-hidden="true" className={`${styles.numeral} mr-1.5 inline-block min-w-4 border-b-2 pb-0.5 text-center text-xs font-semibold leading-none`}
+    <span aria-hidden="true" className={`${styles.numeral} ${centered ? '' : 'mr-1.5'} inline-block min-w-4 border-b-2 pb-0.5 text-center text-xs font-semibold leading-none`}
       style={{ '--tonic-color': accent.color } as CSSProperties}>{accent.numeral}</span>
   );
 }

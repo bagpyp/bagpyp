@@ -1,8 +1,26 @@
 .panel {
-  width: min(100%, 28rem);
+  width: min(100%, var(--panel-width, 28rem));
   margin: 1rem auto 0;
   scroll-margin-top: 8.5rem;
-  max-height: max(16rem, 75dvh);
+  max-height: var(--panel-height, max(16rem, 75dvh));
+}
+
+.left {
+  --panel-width: 70rem;
+  --panel-height: none;
+  /* Keep the bottom degree in view when the toolbar and grid exceed a short screen. */
+  scroll-margin-top: clamp(0px, 100dvh - 42rem, 8.5rem);
+}
+
+.left > header > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
+}
+
+.left > header {
+  padding-block: 0.125rem;
 }
 
 /* Reserve the full centered workbench (1216px), a gap and a 300px minimum
@@ -34,9 +52,9 @@
 @media (min-width: 1880px) and (max-width: 1999.98px) {
   :global(.fullscreen-active) .panel {
     position: static;
-    width: min(100%, 28rem);
+    width: min(100%, var(--panel-width, 28rem));
     margin: 1rem auto 0;
-  scroll-margin-top: 8.5rem;
-    max-height: 75dvh;
+    scroll-margin-top: 8.5rem;
+    max-height: var(--panel-height, 75dvh);
   }
 }

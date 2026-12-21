@@ -24,23 +24,45 @@ function chords() {
   return within(screen.getByRole('complementary', { name: 'Chords' }));
 }
 
-function rows() {
-  return within(chords().getByRole('group', { name: 'Scale chords' })).getAllByRole('button');
+function diagrams() {
+  return within(chords().getByRole('group', { name: 'Scale chords' })).getAllByRole('article');
 }
 
-it('shows scale degrees, switches voicings and saves both panels independently', () => {
+it('opens all seven C major diagrams together and keeps voicing changes local to a degree', () => {
+  open('pentatonic', 'key=C&mode=ionian&panels=chords');
+  const names = ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'];
+  expect(diagrams().map(card => card.getAttribute('aria-label'))).toEqual(names);
+  const frets = () => chords().getAllByRole('img').map(img => img.getAttribute('aria-label'));
+  const initial = frets();
+  expect(initial).toHaveLength(7);
+  expect(initial[6]).toMatch(/^Bdim/);
+  const diminished = within(diagrams()[6]);
+  expect(diminished.getByText('B · D · F')).toBeInTheDocument();
+  fireEvent.click(diminished.getByRole('button', { name: 'Next voicing for Bdim' }));
+  expect(frets().slice(0, 6)).toEqual(initial.slice(0, 6));
+  expect(frets()[6]).not.toEqual(initial[6]);
+  const changed = frets()[6];
+  fireEvent.click(chords().getByRole('button', { name: 'Next voicing for C' }));
+  expect(frets()[0]).not.toEqual(initial[0]);
+  expect(frets()[6]).toEqual(changed);
+  fireEvent.click(diminished.getByRole('button', { name: 'Enlarge Bdim diagram' }));
+  expect(frets()[6]).toEqual(changed);
+  fireEvent.click(diminished.getByRole('button', { name: 'Previous voicing for Bdim' }));
+  expect(frets()[6]).toEqual(initial[6]);
+  fireEvent.click(diminished.getByRole('button', { name: 'Shrink Bdim diagram' }));
+  expect(chords().getAllByRole('img')).toHaveLength(7);
+});
+
+it('shows scale degrees, switches boxes and saves both panels independently', () => {
   const view = open('pentatonic', 'mode=ionian');
   fireEvent.click(screen.getByRole('button', { name: 'Chords' }));
-  expect(rows().map(row => row.firstElementChild?.textContent)).toEqual(['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°']);
-  expect(rows().map(row => row.querySelector('strong')?.textContent)).toEqual(['G', 'Am', 'Bm', 'C', 'D', 'Em', 'F♯dim']);
-  const original = chords().getByRole('img').getAttribute('aria-label');
-  fireEvent.click(chords().getByRole('button', { name: 'Next voicing' }));
-  expect(chords().getByRole('img').getAttribute('aria-label')).not.toBe(original);
+  expect(diagrams().map(row => row.querySelector('button > span > span')?.textContent)).toEqual(['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°']);
+  expect(diagrams().map(row => row.querySelector('strong')?.textContent)).toEqual(['G', 'Am', 'Bm', 'C', 'D', 'Em', 'F♯dim']);
   fireEvent.click(chords().getByRole('button', { name: 'Box 2' }));
   fireEvent.click(chords().getByRole('button', { name: 'Sevenths' }));
-  expect(rows().map(row => row.firstElementChild?.textContent)).toEqual(['IΔ7', 'ii7', 'iii7', 'IVΔ7', 'V7', 'vi7', 'viiø7']);
-  fireEvent.click(rows()[4]);
-  expect(chords().getByRole('img')).toHaveAccessibleName(/^D7/);
+  expect(diagrams().map(row => row.querySelector('button > span > span')?.textContent)).toEqual(['IΔ7', 'ii7', 'iii7', 'IVΔ7', 'V7', 'vi7', 'viiø7']);
+  expect(chords().getAllByRole('img')).toHaveLength(7);
+  expect(within(diagrams()[4]).getByRole('img')).toHaveAccessibleName(/^D7/);
   expect(chords().getByRole('button', { name: 'Box 2', pressed: true })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Chord Progressions' }));
   const search = window.location.search.slice(1);
@@ -55,28 +77,29 @@ it('shows scale degrees, switches voicings and saves both panels independently',
 
 it('uses only visible pitches when adding targets or selecting a minor variant', () => {
   open('pentatonic', 'panels=chords');
-  expect(rows().map(row => row.querySelector('strong')?.textContent)).toEqual(['G', 'Em']);
+  expect(diagrams().map(row => row.querySelector('strong')?.textContent)).toEqual(['G', 'Em']);
   fireEvent.click(screen.getByRole('button', { name: /^Add 4 targets/ }));
-  expect(rows().some(row => row.querySelector('strong')?.textContent === 'C')).toBe(true);
+  expect(diagrams().some(row => row.querySelector('strong')?.textContent === 'C')).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Minor variants' }));
   fireEvent.click(screen.getByRole('button', { name: 'Harmonic Minor' }));
-  expect(rows()[2]).toHaveTextContent('♭III+');
-  expect(rows()[2]).toHaveTextContent('B♭aug');
+  expect(diagrams()[2]).toHaveTextContent('♭III+');
+  expect(diagrams()[2]).toHaveTextContent('B♭aug');
   fireEvent.click(chords().getByRole('button', { name: 'Sevenths' }));
-  expect(rows()[0]).toHaveTextContent('GmMaj7');
-  expect(rows()[6]).toHaveTextContent('F♯dim7');
+  expect(diagrams()[0]).toHaveTextContent('GmMaj7');
+  expect(diagrams()[6]).toHaveTextContent('F♯dim7');
 });
 
 it('tracks partial Skeletons layers and retains the progressions panel', () => {
   open('major', 'panels=chords,progressions');
   const layer = screen.getByRole('combobox', { name: 'Notes to practice' });
   fireEvent.change(layer, { target: { value: 'triad' } });
-  expect(rows()).toHaveLength(1);
-  expect(rows()[0]).toHaveTextContent('G · B · D');
+  expect(diagrams()).toHaveLength(1);
+  expect(diagrams()[0]).toHaveTextContent('G · B · D');
   fireEvent.change(layer, { target: { value: 'anchors' } });
-  expect(rows()[0]).toHaveTextContent('G5');
+  expect(diagrams()[0]).toHaveTextContent('G5');
   fireEvent.change(layer, { target: { value: 'full' } });
-  expect(rows()).toHaveLength(7);
+  expect(diagrams()).toHaveLength(7);
+  expect(chords().getAllByRole('img')).toHaveLength(7);
   fireEvent.click(screen.getByRole('button', { name: 'Close chord progressions' }));
   expect(new URLSearchParams(window.location.search).get('panels')).toBe('chords');
 });

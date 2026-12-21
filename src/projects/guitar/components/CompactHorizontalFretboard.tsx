@@ -48,6 +48,7 @@ export default function CompactHorizontalFretboard({
   scalePattern,
   showIntervalLabels = DEFAULT_TRIAD_SETTINGS.showIntervalLabels,
 }: CompactHorizontalFretboardProps) {
+  const small = boardWidth !== undefined && boardWidth < 180;
   const startFret = fretRange.start;
   const endFret = fretRange.end;
   const numCells = Math.max(1, endFret - startFret);
@@ -235,9 +236,9 @@ export default function CompactHorizontalFretboard({
             />
             <text
               x={cx}
-              y={cy + 2.3}
+              y={cy + (small && noteName.length === 1 ? 3.2 : 2.3)}
               fill={color.text}
-              fontSize={noteName.length > 2 ? 5 : 7}
+              fontSize={noteName.length > 2 ? 5 : small && noteName.length === 1 ? 9 : 7}
               fontWeight="bold"
               textAnchor="middle"
               fontFamily="ui-sans-serif, system-ui, sans-serif"
@@ -258,7 +259,7 @@ export default function CompactHorizontalFretboard({
             x={cx}
             y={woodBottom + 12}
             fill="#94a3b8"
-            fontSize={8}
+            fontSize={small ? 10 : 8}
             textAnchor="middle"
             fontFamily="ui-sans-serif, system-ui, sans-serif"
           >

@@ -1,22 +1,23 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { getNoteName } from '../lib/box-shapes';
 import { CHORD_FORMULAS } from '../lib/chord-types';
 import { STRING_NAMES } from '../lib/constants';
 import { getStringThickness } from '../lib/fretboard-physics';
 import { displayNote } from '../lib/modal-boxes';
 import { getPitchClassColor } from '../lib/note-colors';
 import {
-  EXTENSIONS, STANDARDS, extensionNote, shellExtensions, shellShapes, shellTwoFiveOne, standardPhrases,
-  type Cadence, type Extension, type ShellBass, type ShellChord, type Standard,
+  SHELL_OPTIONS, STANDARDS, addedNote, alteredFifths, shellExtensions, shellShapes, shellTwoFiveOne, standardPhrases,
+  type Cadence, type ShellAddition, type ShellBass, type ShellChord, type Standard,
 } from '../lib/shell-chords';
 import CircleOfFifthsSelector from './CircleOfFifthsSelector';
 import styles from './ShellChords.module.css';
 
-const VIEWS = ['Shapes', 'Extensions', 'ii–V–I', 'Standards'] as const;
+const VIEWS = ['Shapes', 'Dim & Aug', 'Extensions', 'ii–V–I', 'Standards'] as const;
 type View = typeof VIEWS[number];
 const BASSES = [6, 5] as const;
-type Choices = (Extension | undefined)[];
+type Choices = (ShellAddition | undefined)[];
 
 function accent(pitch: number) {
   return { '--pitch': getPitchClassColor(pitch).bg } as CSSProperties;
@@ -57,7 +58,7 @@ function ChordChart({ shape, row, intervals }: {
         return (
           <g key={stringIndex} transform={`translate(${40 + 30 * stringIndex} ${47.5 + 35 * (fret - firstFret)})`}>
             {i === 0 && <circle r="16" fill="#0a1222" stroke="#f1f5f9" strokeWidth="1.5" />}
-            {i === 3 && <circle r="16" fill="#0a1222" stroke="#7dd3fc" strokeWidth="1.75" strokeDasharray="4 2" />}
+            {(i === 3 || interval === '♭5' || interval === '♯5') && <circle r="16" fill="#0a1222" stroke="#7dd3fc" strokeWidth="1.75" strokeDasharray="4 2" />}
             <circle r="13.5" fill={color.bg} stroke="#0a1222" />
             <text y="5" fill={color.text} fontSize={label.length > 2 ? 11 : label.length > 1 ? 14 : 16} fontWeight="750">{label}</text>
           </g>
@@ -106,25 +107,72 @@ function fretWindow(shape: ShellChord, row: ShellChord[]) {
   return { firstFret: Math.max(1, span < 2 ? low - 1 : low), rows: Math.max(4, span + 1) };
 }
 
-function ShapeGroup({ shapes, title, intervals }: { shapes: ShellChord[]; title: string; intervals: boolean }) {
+function ShapeGroup({ shapes, title, intervals, steps }: {
+  shapes: ShellChord[];
+  title: string;
+  intervals: boolean;
+  steps?: string[];
+}) {
   return (
-    <section aria-label={title}>
+    <section aria-label={title} className={steps ? styles.path : undefined}>
       <h2 className={styles.groupHeader}>{title}</h2>
       <div className={styles.cards}>
-        {shapes.map(shape => (
+        {shapes.map((shape, i) => (
           <article key={shape.chord} className={styles.card}>
             <div className={styles.details}>
               <h3 className={styles.name}>{displayNote(shape.chord)}</h3>
-              <p className={styles.quality}>{shape.extension
-                ? `Add ${shape.extension} · ${displayNote(shape.tones[3].name)}`
+              <p className={styles.quality}>{shape.addition && !steps
+                ? `Add ${shape.addition} · ${displayNote(shape.tones[3].name)}`
                 : shape.quality}</p>
               <Tones shape={shape} intervals={intervals} />
             </div>
             <ChordChart shape={shape} row={shapes} intervals={intervals} />
+            {steps && <p className={styles.move}>{steps[i]}</p>}
           </article>
         ))}
       </div>
     </section>
+  );
+}
+
+function RootString({ bass, onChange }: { bass: ShellBass; onChange: (bass: ShellBass) => void }) {
+  return (
+    <div className={styles.segment} role="group" aria-label="Root string">
+      {BASSES.map(value => (
+        <button key={value} aria-pressed={value === bass} onClick={() => onChange(value)}>{value}th string</button>
+      ))}
+    </div>
+  );
+}
+
+function AlteredFifths({ tonic, intervals }: { tonic: string; intervals: boolean }) {
+  const [bass, setBass] = useState<ShellBass>(6);
+  const { diminished, augmented } = alteredFifths(tonic, bass);
+  const seventh = bass === 6 ? 1 : 2;
+  const lower = diminished[2].tones[seventh];
+  const alias = lower.name.endsWith('bb') ? ` (${displayNote(getNoteName(lower.pitch))})` : '';
+  const from = displayNote(diminished[0].tones[seventh].name);
+  const mute = `Mute the ${bass === 6 ? 'D' : 'G'} string to drop the seventh.`;
+
+  return (
+    <>
+      <div className={styles.bar}>
+        <p>A shell leaves out the fifth. Add the note in the dashed ring, then move just the seventh.</p>
+        <RootString bass={bass} onChange={setBass} />
+      </div>
+      <ShapeGroup title="Diminished" shapes={diminished} intervals={intervals} steps={[
+        'Start with a minor 7 shell.',
+        `Add ${displayNote(diminished[1].tones[3].name)} for the ♭5.`,
+        `Lower ${from} one fret to ${displayNote(lower.name)}${alias}.`,
+        mute,
+      ]} />
+      <ShapeGroup title="Augmented" shapes={augmented} intervals={intervals} steps={[
+        'Start with a dominant 7 shell.',
+        `Add ${displayNote(augmented[1].tones[3].name)} for the ♯5.`,
+        `Raise ${from} one fret to ${displayNote(augmented[2].tones[seventh].name)}.`,
+        mute,
+      ]} />
+    </>
   );
 }
 
@@ -134,11 +182,7 @@ function Extensions({ tonic, intervals }: { tonic: string; intervals: boolean })
     <>
       <div className={styles.bar}>
         <p>Think of 9, 11 and 13 as the 2nd, 4th and 6th above the octave. The dashed ring marks the added note.</p>
-        <div className={styles.segment} role="group" aria-label="Root string">
-          {BASSES.map(value => (
-            <button key={value} aria-pressed={value === bass} onClick={() => setBass(value)}>{value}th string</button>
-          ))}
-        </div>
+        <RootString bass={bass} onChange={setBass} />
       </div>
       {(['maj7', 'min7', '7'] as const).map(type => (
         <ShapeGroup key={type} title={CHORD_FORMULAS[type].name}
@@ -148,17 +192,28 @@ function Extensions({ tonic, intervals }: { tonic: string; intervals: boolean })
   );
 }
 
-function ChordOptions({ shape, choose }: { shape: ShellChord; choose: (value?: Extension) => void }) {
-  const options = EXTENSIONS[shape.type];
+const SAME_FRET: Partial<Record<ShellAddition, ShellAddition>> = {
+  '♭5': '♯11', '♯11': '♭5', '♯5': '♭13', '♭13': '♯5',
+};
+
+function ChordOptions({ shape, choose }: { shape: ShellChord; choose: (value?: ShellAddition) => void }) {
+  const options = SHELL_OPTIONS[shape.type];
+  const sameFret = shape.type === '7' && shape.addition
+    ? SAME_FRET[shape.addition] : undefined;
   if (!options.length) return <p className={styles.fixed}>Keep the ♭5 for the half-diminished chord.</p>;
   return (
-    <div className={styles.options} role="group" aria-label={`Extensions for ${displayNote(shape.root)} ${shape.quality}`}>
-      <button aria-pressed={!shape.extension} onClick={() => choose()}>Shell</button>
+    <div className={styles.options} role="group" aria-label={`Extensions for ${displayNote(shape.root)} ${CHORD_FORMULAS[shape.type].name}`}>
+      <button aria-pressed={!shape.addition} onClick={() => choose()}>Shell</button>
       {options.map(value => (
-        <button key={value} aria-pressed={shape.extension === value}
-          title={`Add ${displayNote(extensionNote(shape.root, value))}`}
-          onClick={() => choose(shape.extension === value ? undefined : value)}>{value}</button>
+        <button key={value} aria-pressed={shape.addition === value}
+          title={`Add ${displayNote(addedNote(shape.root, value))}`}
+          onClick={() => choose(shape.addition === value ? undefined : value)}>{value}</button>
       ))}
+      {sameFret && (
+        <span className={styles.sameFret} aria-live="polite">
+          {displayNote(shape.tones[3].name)} shares a fret with {displayNote(addedNote(shape.root, sameFret))} ({sameFret}).
+        </span>
+      )}
     </div>
   );
 }
@@ -173,8 +228,8 @@ function Progression({ tonic, cadence, intervals, choices, onChange }: {
         <section key={i} className={styles.step} style={accent(shape.tones[0].pitch)}>
           <div className={styles.stepTitle}>
             <h3 className={styles.name}><span className={styles.numeral}>{shape.numeral}</span>{displayNote(shape.chord)}</h3>
-            <span className={styles.quality}>{shape.extension
-              ? `${shape.extension} · ${displayNote(shape.tones[3].name)}`
+            <span className={styles.quality}>{shape.addition
+              ? `${shape.addition} · ${displayNote(shape.tones[3].name)}`
               : shape.quality}</span>
           </div>
           <ChordOptions shape={shape} choose={choice => {
@@ -250,6 +305,7 @@ export default function ShellChords() {
             </div>
           </>
         )}
+        {view === 'Dim & Aug' && <AlteredFifths tonic={tonic} intervals={intervals} />}
         {view === 'Extensions' && <Extensions tonic={tonic} intervals={intervals} />}
         {study && (
           <>
@@ -288,7 +344,7 @@ export default function ShellChords() {
                 </div>
               )}
               <p aria-live="polite">{study ? phrases[step].tip
-                : 'Choose an extension for each chord. Alternate strings 6 and 5 for the bass.'}</p>
+                : 'Try an extension or an altered fifth. Alternate strings 6 and 5 for the bass.'}</p>
               {choices.some(Boolean)
                 ? <button className={styles.reset} onClick={() => change([])}>Reset shells</button>
                 : <button className={styles.reset} onClick={() => change(example)}>Try {example.filter(Boolean).join(' · ')}</button>}

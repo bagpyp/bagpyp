@@ -6,7 +6,7 @@ import ShellChords from '@/components/ShellChords';
 import { getMajorKeyOptions, getPitchClass } from '@/lib/guitar/box-shapes';
 import { STRING_TUNING_MIDI } from '@/lib/guitar/constants';
 import {
-  EXTENSIONS, shellExtensions, shellShapes, shellTwoFiveOne, standardPhrases, type ShellChord,
+  SHELL_OPTIONS, alteredFifths, shellExtensions, shellShapes, shellTwoFiveOne, standardPhrases, type ShellChord,
 } from '@/lib/guitar/shell-chords';
 
 jest.mock('@/components/NotesExplorer', () => () => null);
@@ -78,20 +78,20 @@ function checkGrip(shape: ShellChord) {
 }
 
 it.each(getMajorKeyOptions())('adds the written tension to both root positions in $label', ({ value }) => {
-  const intervals = { '♭9': 1, '9': 2, '♯9': 3, '11': 5, '♯11': 6, '♭13': 8, '13': 9 };
+  const intervals = { '♭5': 6, '♯5': 8, '♭9': 1, '9': 2, '♯9': 3, '11': 5, '♯11': 6, '♭13': 8, '13': 9 };
   for (const bass of [6, 5] as const) {
     for (const type of ['maj7', 'min7', '7'] as const) {
       for (const shape of shellExtensions(value, bass, type)) {
         checkGrip(shape);
-        expect(shape.tones[3].interval).toBe(shape.extension);
-        expect(shape.tones[3].pitch).toBe((getPitchClass(value) + intervals[shape.extension!]) % 12);
+        expect(shape.tones[3].interval).toBe(shape.addition);
+        expect(shape.tones[3].pitch).toBe((getPitchClass(value) + intervals[shape.addition!]) % 12);
       }
     }
     for (const cadence of ['major', 'minor', 'major-IV'] as const) {
       const bare = shellTwoFiveOne(value, bass, [], cadence);
       bare.forEach(checkGrip);
       bare.forEach(({ type }, i) => {
-        for (const extension of EXTENSIONS[type]) {
+        for (const extension of SHELL_OPTIONS[type]) {
           const row = shellTwoFiveOne(value, bass, bare.map((_, j) => i === j ? extension : undefined), cadence);
           checkGrip(row[i]);
           expect(row[i].tones.slice(0, 3)).toEqual(bare[i].tones);
@@ -156,4 +156,56 @@ it('walks through both standards with independent edits, transposition and famil
   expect(screen.getAllByRole('img', { name: /^G7,/ })).toHaveLength(2);
   click('Next phrase ›');
   expect(screen.getAllByRole('img', { name: /^B♭maj7,/ })).toHaveLength(2);
+});
+
+it.each(getMajorKeyOptions())('builds diminished and augmented chords from the same grips in $label', ({ value }) => {
+  for (const bass of [6, 5] as const) {
+    const { diminished, augmented } = alteredFifths(value, bass);
+    const formula = (shape: ShellChord) => {
+      checkGrip(shape);
+      return shape.tones.map(tone => (tone.pitch - getPitchClass(value) + 12) % 12).sort((a, b) => a - b);
+    };
+    expect(diminished.map(formula)).toEqual([[0, 3, 10], [0, 3, 6, 10], [0, 3, 6, 9], [0, 3, 6]]);
+    expect(augmented.map(formula)).toEqual([[0, 4, 10], [0, 4, 8, 10], [0, 4, 8, 11], [0, 4, 8]]);
+    for (const row of [diminished, augmented]) {
+      const [base, altered, shifted, triad] = row;
+      expect(altered.tones.slice(0, 3)).toEqual(base.tones);
+      const seventh = bass === 6 ? 1 : 2;
+      expect(shifted.tones[seventh].fret - altered.tones[seventh].fret).toBe(row === diminished ? -1 : 1);
+      expect(shifted.tones.filter((_, i) => i !== seventh)).toEqual(triad.tones);
+      expect(altered.tones.filter((_, i) => i !== seventh)).toEqual(triad.tones);
+    }
+  }
+});
+
+it('shows the diminished seventh spelling, compares fifths and changes the muted string with the bass', () => {
+  render(<ShellChords />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Dim & Aug');
+  expect(screen.getByRole('img', { name: /^Cdim7, low to high: 8 × 7 8 7 ×/ })).toHaveAccessibleName(/B♭♭ \(♭♭7\)/);
+  expect(screen.getByRole('img', { name: /^Cm7♭5,/ })).toHaveAccessibleName(/G♭ \(♭5\)/);
+  expect(screen.getByRole('img', { name: /^C7♯5,/ })).toHaveAccessibleName(/G♯ \(♯5\)/);
+  expect(screen.getByRole('img', { name: /^Cmaj7♯5,/ })).toHaveAccessibleName(/B \(7\)/);
+  expect(screen.getByRole('img', { name: /^Cdim, low to high: 8 × × 8 7 ×/ })).toBeVisible();
+  click('5th string');
+  expect(screen.getByRole('img', { name: /^Caug, low to high: × 3 2 × × 4/ })).toBeVisible();
+  click('Intervals');
+  expect(within(screen.getByRole('img', { name: /^Cdim7,/ })).getByText('♭♭7')).toBeVisible();
+});
+
+it('distinguishes altered fifths from enharmonic tensions on V in both practice views', () => {
+  render(<ShellChords />);
+  fireEvent.click(screen.getByRole('button', { name: 'ii–V–I' }));
+  const dominant = within(screen.getByRole('group', { name: 'Extensions for G Dominant 7th' }));
+  const choose = (name: string) => fireEvent.click(dominant.getByRole('button', { name }));
+  choose('♯5');
+  expect(screen.getAllByRole('img', { name: /^G7♯5, .*D♯ \(♯5\)/ })).toHaveLength(2);
+  expect(screen.getByText('D♯ shares a fret with E♭ (♭13).')).toBeVisible();
+  choose('♭13');
+  expect(screen.getAllByRole('img', { name: /^G7♭13, .*E♭ \(♭13\)/ })).toHaveLength(2);
+  choose('♭5');
+  expect(screen.getAllByRole('img', { name: /^G7♭5, .*D♭ \(♭5\)/ })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Standards' }));
+  fireEvent.click(screen.getByRole('button', { name: '♭5' }));
+  expect(screen.getByText('Cm7 → F7♭5 → B♭maj7 → E♭maj7')).toBeVisible();
 });

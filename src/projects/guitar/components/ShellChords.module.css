@@ -194,6 +194,12 @@
 
 .options button { padding: 0 9px; min-width: 39px; }
 
+.sameFret {
+  padding: 2px 4px;
+  color: #b8cce5;
+  font-size: 12px;
+}
+
 .options button[aria-pressed="true"], .phrases button[aria-pressed="true"] {
   border-color: #49b8ef;
   background: #103653;
@@ -229,6 +235,29 @@
 .phrases strong { color: #f1f5f9; font-size: 16px; }
 .paging { margin-top: 18px; color: #a8bad3; font-size: 13px; }
 
+.path .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.path .card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: 12px;
+  align-items: start;
+  padding: 16px;
+}
+
+.path .chart { width: 100%; max-width: 190px; justify-self: center; }
+.path .tones { margin-top: 8px; }
+.path .name { font-size: clamp(20px, 2.2cqw, 26px); }
+.move {
+  border-top: 1px solid #324660;
+  padding-top: 10px;
+  color: #c4d7ec;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 @container (min-width: 1051px) and (max-width: 1200px) {
   .progression[data-count="4"] .grip p { font-size: 12px; }
   .progression[data-count="4"] .step { padding: 12px; }
@@ -247,6 +276,11 @@
 }
 
 @container (max-width: 800px) {
+  .path .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .path .card { padding: 10px 6px; gap: 8px; }
+  .path .chart { max-width: 165px; }
+  .path .name { font-size: clamp(17px, 5cqw, 22px); }
+  .move { padding: 8px 4px 0; font-size: 12px; }
   .progression, .progression[data-count="4"], .phrases { grid-template-columns: minmax(0, 1fr); }
   .step { gap: 10px; }
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -282,6 +316,16 @@
   .tones span { min-width: 18px; padding: 0; }
   .options { gap: 4px; }
   .options button { min-width: 34px; }
+}
+
+@container (max-width: 410px) {
+  .controls .segment:first-child button { font-size: 12px; padding-inline: 4px; }
+}
+
+@container (max-width: 321px) {
+  .controls .segment:first-child { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .controls .segment:first-child button { grid-column: span 2; }
+  .controls .segment:first-child button:nth-child(n+4) { grid-column: span 3; }
 }
 
 @container (max-width: 365px) {

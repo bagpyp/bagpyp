@@ -60,7 +60,7 @@ function initialPractice(search: string, key: string) {
   const settings = readBoxViewUrl(search);
   const params = new URLSearchParams(search);
   return {
-    choice, parallel: params.get('lock') === 'tonic', layer: readLayer(params),
+    choice, parallel: params.get('lock') !== 'relative', layer: readLayer(params),
     previous: null as { choice: SkeletonChoice; key: string } | null,
     labels: settings.labels ?? true, shapes: settings.shapes ?? true, halos: settings.halos ?? true,
     positions: settings.positionLabels ?? true, others: settings.otherPositions ?? false,
@@ -81,7 +81,7 @@ function practiceSearch(key: string, practice: Practice) {
     params.set('skeleton', choice.primitive);
     params.set('variation', String(choice.variation));
   }
-  if (practice.parallel) params.set('lock', 'tonic');
+  if (!practice.parallel) params.set('lock', 'relative');
   if (layer !== 'full') params.set('tones', Array.isArray(layer) ? layer.map(index => index + 1).join('') : layer);
   if (!practice.labels) params.set('labels', '0');
   if (!practice.shapes) params.set('shapes', '0');

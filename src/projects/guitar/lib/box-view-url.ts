@@ -74,7 +74,7 @@ export function readBoxViewUrl(search: string): Partial<BoxViewUrlState> {
   view.labels = query.get('labels') !== '0';
   view.positionLabels = query.get('position-labels') !== '0';
   view.halos = query.get('halos') !== '0';
-  view.rootFollowsMode = query.get('root-follows-mode') !== '0';
+  view.rootFollowsMode = query.get('root-follows-mode') === '1';
   view.otherPositions = query.get('other-positions') === '1';
   if (usesRelativeMinorUrlKey(view)) view.key = getRelativeMajorKeyFromMinor(view.key ?? 'G');
   return view;
@@ -100,7 +100,7 @@ export function writeBoxViewUrl(state: BoxViewUrlState): string {
   if (!state.labels) query.set('labels', '0');
   if (!state.positionLabels) query.set('position-labels', '0');
   if (!state.halos) query.set('halos', '0');
-  if (!state.rootFollowsMode) query.set('root-follows-mode', '0');
+  if (state.rootFollowsMode) query.set('root-follows-mode', '1');
   if (state.otherPositions) query.set('other-positions', '1');
   return query.toString();
 }

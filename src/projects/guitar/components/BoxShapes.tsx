@@ -140,7 +140,7 @@ function ClassicBoxShapes({
   const [showIntervalLabels, setShowIntervalLabels] = useState(initialUrl.labels ?? true);
   const [showPositionLabels, setShowPositionLabels] = useState(initialUrl.positionLabels ?? true);
   const [showRootHalos, setShowRootHalos] = useState(initialUrl.halos ?? true);
-  const [rootFollowsMode, setRootFollowsMode] = useState(initialUrl.rootFollowsMode ?? true);
+  const [rootFollowsMode, setRootFollowsMode] = useState(initialUrl.rootFollowsMode ?? false);
   const [arpeggioColorsOnly, setArpeggioColorsOnly] = useState(initialUrl.arpeggioColors ?? false);
   const [practiceOrdering, setPracticeOrdering] = useState(initialUrl.practiceOrdering ?? false);
   const [twoColumns, setTwoColumns] = useState(initialUrl.twoColumns ?? false);

@@ -27,6 +27,30 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ## Quick Start
 
+### Xmas songbook
+
+Open [Xmas](/projects/guitar/xmas) and choose a song by starting key or title. On smaller screens, tap the song title to open the index. Read left to right, one bar per box. A dashed line divides a bar into two equal parts. Repeat the chart for subsequent verses.
+
+Use **−** and **+** to move a semitone or choose a key directly. The URL keeps the song and playing key, for example [Silent Night in D](/projects/guitar/xmas?song=silent-night&key=D). Fullscreen gives the chart more space.
+
+The opening chart transcribes the two supplied whiteboards for **Rockin’ Around the Christmas Tree** through the bridge. The other charts in [lib/xmas.ts](lib/xmas.ts) simplify the following public-domain scores for guitar. Starting keys, chord changes and bar groupings are adapted for group singing.
+
+| Song | Score edition |
+| --- | --- |
+| Jingle Bells | James Pierpont, [The One Horse Open Sleigh](https://www.loc.gov/item/2023812429/), 1857 |
+| Deck the Halls | John Hullah, [The Song Book](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Deck_The_Halls-Hullah-p325.jpg), 1884, p. 325 |
+| Up on the Housetop | Benjamin Hanby, [Santa Claus](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Santa_Claus-Chapel_Gems-1866-pp108-109.jpg), Chapel Gems, 1866, pp. 108–109 |
+| Angels We Have Heard on High | Charles Hutchins, [Carols Old and Carols New](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Hutchins/Angels_We_Have_Heard_181.gif), 1916, no. 181 |
+| Silent Night | J. Freeman Young, [Carols for Christmas Tide](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/JF_Young/C-Tide-03.jpg), 1859, no. 1 |
+| Away in a Manger | James Murray, [Luther’s Cradle Hymn](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Away_In_Manger-Murray-Royal_Praise-1888-148.jpg), Royal Praise, 1888, no. 148 |
+| O Christmas Tree | Thomas Jappe, [Elements of German Grammar](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/NonEnglish/Images/der_tannenbaum-jappe-101.jpg), 1905, p. 101 |
+| Hark! The Herald Angels Sing | Palmer and Farmer, [Church Sunday School Hymn-Book](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Church_SS_Hymn_Book-1892/Hark_The_Herald_38a.jpg), 1892, no. 38 |
+| O Little Town of Bethlehem, Joy to the World, O Come, All Ye Faithful | Coffin and Vernon, Hymns of the Kingdom of God, 1910, nos. [46](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Coffin-Kingdom-1910/hymnsofthekingdo00unknuoft_Page_082.jpg), [37](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Coffin-Kingdom-1910/hymnsofthekingdo00unknuoft_Page_073.jpg) and [41](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Coffin-Kingdom-1910/hymnsofthekingdo00unknuoft_Page_077.jpg) |
+| The First Noel, What Child Is This?, God Rest Ye Merry, Gentlemen | Bramley and Stainer, [Christmas Carols New and Old](https://imslp.org/wiki/Christmas_Carols_New_and_Old_(Stainer,_John)), 1871, nos. 6, 14 and 1 |
+| Good King Wenceslas | Neale and Helmore, [Carols for Christmas-Tide](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Neale-Christmas-tide/Wenceslas-Neale_Helmore-37.jpg), condensed vocal parts, 1854, p. 37 |
+| Jolly Old Saint Nicholas | James Murray, [School Chimes](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/Jolly_Old_St_Nicholas-Murray-S_Chimes-1874-p43.jpg), 1874, p. 43 |
+| We Three Kings | John Henry Hopkins Jr., Carols, Hymns and Songs, 1863, pp. [12](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/JH_Hopkins/02_Kings_Of_Orient_01.jpg) and [13](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/JH_Hopkins/02_Kings_Of_Orient_02.jpg) |
+
 ### Minor scales in Box Shapes
 
 In **Box Shapes → Pentatonic**, choose **Ordinary pentatonic** or **Minor variants**. Ordinary pentatonic contains the seven diatonic modes. Middle pinch shares one raised-seventh skeleton across the harmonic and melodic minor rows, each with seven modes. **Off** shows the five-note skeleton. Selecting a mode adds both target tones to show all seven notes. An emerald outline identifies modes containing a perfect fifth.

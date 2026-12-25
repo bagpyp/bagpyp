@@ -1,0 +1,15 @@
+<svg viewBox="0 0 88 40" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <g id="leaf">
+      <path d="M44 27Q31 18 32 8Q19 15 5 3Q13 16 2 20Q18 20 21 33Q30 25 44 27" fill="#1d7251"/>
+      <path d="M44 27Q26 22 5 3Q13 16 2 20Q18 20 21 33Q30 25 44 27" fill="#11523e"/>
+      <path d="M44 27Q27 21 15 12" stroke="#c3c577" fill="none"/>
+    </g>
+  </defs>
+  <use href="#leaf"/>
+  <use href="#leaf" transform="translate(88) scale(-1 1)"/>
+  <circle cx="44" cy="17" r="7" fill="#af1d30"/>
+  <circle cx="37" cy="27" r="7" fill="#e34745"/>
+  <circle cx="51" cy="28" r="7" fill="#bf2133"/>
+  <path d="M42 14h.2M34 25h.2M49 26h.2" stroke="#ffaa85" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

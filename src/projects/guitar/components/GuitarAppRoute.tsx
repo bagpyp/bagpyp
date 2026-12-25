@@ -7,6 +7,7 @@ import FullscreenWrapper from '../../../components/FullscreenWrapper';
 import type { GuitarWorkbenchSection, GuitarWorkbenchLocation } from './GuitarWorkbench';
 import type { TriadsViewMode } from './MajorTriads';
 import type { BoxScaleFamily } from '../lib/box-shapes';
+import styles from './XmasSongbook.module.css';
 
 // The workbench uses browser-only APIs (audio, wake lock), so load it client-side.
 const GuitarWorkbench = dynamic(() => import('./GuitarWorkbench'), { ssr: false });
@@ -25,6 +26,10 @@ const BASE_PATH = '/projects/guitar';
  *   boxes  -> /projects/guitar/boxes/{family}
  */
 export function hrefForLocation(loc: GuitarWorkbenchLocation): string {
+  if (loc.section === 'xmas') {
+    const query = loc.chart ? '?' + new URLSearchParams({ ...loc.chart }) : '';
+    return `${BASE_PATH}/xmas${query}`;
+  }
   if (loc.section === 'notes' || loc.section === 'shell-chords') {
     return `${BASE_PATH}/${loc.section}`;
   }
@@ -49,12 +54,12 @@ export default function GuitarAppRoute({ section, triadsView, boxFamily }: Guita
       const nextHref = loc.section === 'boxes' && typeof window !== 'undefined'
         && window.location.pathname.startsWith(`${BASE_PATH}/boxes/`)
         ? `${href}${window.location.search}` : href;
-      if (nextHref === router.asPath) {
+      if (nextHref === router.asPath || (section === 'xmas' && loc.section === section && !loc.chart)) {
         return;
       }
-      // Shallow replace is only valid when we stay on the same dynamic page file
-      // (so the [view]/[family] param just changes). From any other page, navigate.
+      // Keep the workbench mounted during changes within the current page.
       const onSamePageFile =
+        (loc.section === 'xmas' && router.pathname === `${BASE_PATH}/xmas`) ||
         (loc.section === 'triads' && router.pathname === `${BASE_PATH}/triads/[view]`) ||
         (loc.section === 'boxes' && router.pathname === `${BASE_PATH}/boxes/[family]`);
       if (onSamePageFile) {
@@ -63,13 +68,13 @@ export default function GuitarAppRoute({ section, triadsView, boxFamily }: Guita
         void router.push(nextHref);
       }
     },
-    [router]
+    [router, section]
   );
 
   // Match the original /projects/guitar layout: contained section + fullscreen wrapper.
   return (
-    <div className="container-custom section">
-      <FullscreenWrapper className="bg-slate-950 min-h-screen">
+    <div className={section === 'xmas' ? 'w-full' : 'container-custom section'}>
+      <FullscreenWrapper className={`bg-slate-950 min-h-screen ${section === 'xmas' ? styles.frame : ''}`}>
         <GuitarWorkbench
           initialSection={section}
           triadsView={triadsView}

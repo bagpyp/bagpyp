@@ -3,28 +3,55 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { displayNote } from '../lib/modal-boxes';
 import { keysForSong, readChart, transposeChord, XMAS_SONGS, type ChartSelection, type XmasSong } from '../lib/xmas';
+import { XMAS_LYRICS } from '../lib/xmas-lyrics';
+import PersonalLyrics from './PersonalLyrics';
 import styles from './XmasSongbook.module.css';
 
 const startingKeys = [...new Set(XMAS_SONGS.map(song => song.key))];
+const markLabels = {
+  box: 'Repeat from here',
+  circle: 'Let ring until the next chord',
+};
 
-function ChordGrid({ song, playKey }: { song: XmasSong; playKey: string }) {
-  let barNumber = 0;
+function ChartLegend({ song }: { song: XmasSong }) {
+  const marks = [...new Set(Object.values(song.marks ?? {}))];
+  if (!marks.length) return null;
   return (
-    <table className={styles.grid} aria-label={song.title + ' in ' + displayNote(playKey)}>
-      <colgroup><col className={styles.sectionColumn} /><col span={4} /></colgroup>
+    <ul className={styles.legend} aria-label="Chart legend">
+      {marks.map(mark => (
+        <li key={mark} id={`legend-${mark}`} data-mark={mark}>
+          <span className="sr-only">{mark === 'box' ? 'Square' : 'Circle'}</span>
+          {markLabels[mark]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ChordGrid({ song, playKey, lines }: { song: XmasSong; playKey: string; lines?: string[] }) {
+  let barNumber = 0;
+  let lineNumber = 0;
+  return (
+    <table className={styles.grid} data-lyrics={lines ? true : undefined} aria-label={song.title + ' in ' + displayNote(playKey)}>
+      <colgroup>
+        <col className={styles.sectionColumn} />
+        <col span={4} />
+        {lines && <col className={styles.lyricColumn} />}
+      </colgroup>
       {song.sections.map(({ name, bars }) => {
         const rows = Math.ceil(bars.length / 4);
         return (
-          <tbody key={name}>
+          <tbody key={name} style={lines ? { '--tracks': rows * 2 } as React.CSSProperties : undefined}>
             {Array.from({ length: rows }, (_, row) => (
               <tr key={row}>
                 {row === 0 && <th scope="rowgroup" rowSpan={rows}>{name}</th>}
                 {bars.slice(row * 4, row * 4 + 4).map(chords => {
                   const number = ++barNumber;
+                  const mark = song.marks?.[number];
                   return (
-                    <td key={number}>
+                    <td key={number} aria-describedby={mark && `legend-${mark}`} title={mark && markLabels[mark]}>
                       <span className={styles.number}>{number}</span>
-                      <div className={styles.chords} data-mark={song.marks?.[number]}>
+                      <div className={styles.chords} data-mark={mark}>
                         {chords.map(chord => (
                           <span key={chord}>{displayNote(transposeChord(chord, song.key, playKey))}</span>
                         ))}
@@ -33,14 +60,29 @@ function ChordGrid({ song, playKey }: { song: XmasSong; playKey: string }) {
                   );
                 })}
                 {row === rows - 1 && bars.length % 4 !== 0 && (
-                  <td aria-hidden="true" colSpan={4 - bars.length % 4} />
+                  <td aria-hidden="true" colSpan={4 - bars.length % 4} style={{ gridColumn: 'span ' + (4 - bars.length % 4) }} />
                 )}
+                {lines && <td className={styles.line}>{lines[lineNumber++] || <em>Hold</em>}</td>}
               </tr>
             ))}
           </tbody>
         );
       })}
     </table>
+  );
+}
+
+function VersePicker({ verse, count, onVerse }: {
+  verse: number;
+  count: number;
+  onVerse: (verse: number) => void;
+}) {
+  return (
+    <div className={styles.versePicker}>
+      <button aria-label="Previous verse" onClick={() => onVerse(verse === 1 ? count : verse - 1)}>‹</button>
+      <span aria-live="polite">Verse {verse} of {count}</span>
+      <button aria-label="Next verse" onClick={() => onVerse(verse === count ? 1 : verse + 1)}>›</button>
+    </div>
   );
 }
 
@@ -113,21 +155,26 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
   const matches = XMAS_SONGS.filter(item => (!filter || item.key === filter)
     && normalize(item.title).includes(normalize(query)));
   const song = XMAS_SONGS.find(item => item.id === selection.song)!;
-  const onlyMatch = matches.length === 1 && matches[0] === song;
+  const verse = Number(selection.verse ?? 0);
+  const showLyrics = verse > 0;
+  const lyrics = XMAS_LYRICS[song.id];
+  const lines = showLyrics && lyrics ? [...lyrics.verses[verse - 1], ...(lyrics.refrain ?? [])] : undefined;
+  const pages = showLyrics || !matches.length ? XMAS_SONGS : matches;
+  const onlyMatch = pages.length === 1 && pages[0] === song;
   const bars = song.sections.flatMap(section => section.bars);
   const rows = song.sections.reduce((count, section) => count + Math.ceil(section.bars.length / 4), 0);
 
-  function select(item: XmasSong, key = item.key) {
-    const next = { song: item.id, key };
+  function select(item: XmasSong, key = item.key, nextVerse = item === song ? verse : (showLyrics ? 1 : 0)) {
+    const next: ChartSelection = { song: item.id, key };
+    if (nextVerse) next.verse = String(nextVerse);
     setSelection(next);
     onChange?.(next);
   }
 
   function turnPage(direction: number) {
-    const songs = matches.length ? matches : XMAS_SONGS;
-    const index = songs.indexOf(song);
-    if (index === -1) select(direction > 0 ? songs[0] : songs[songs.length - 1]);
-    else select(songs[(index + direction + songs.length) % songs.length]);
+    const index = pages.indexOf(song);
+    if (index === -1) select(direction > 0 ? pages[0] : pages[pages.length - 1]);
+    else select(pages[(index + direction + pages.length) % pages.length]);
   }
 
   return (
@@ -135,8 +182,8 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
       <header className={styles.banner}>
         <h1>Christmas <em>Songbook</em></h1>
       </header>
-      <div className={styles.content}>
-        <aside className={styles.index} aria-label="Song index">
+      <div className={styles.content} data-singing={showLyrics || undefined}>
+        {!showLyrics && <aside className={styles.index} aria-label="Song index">
           <div className={styles.indexHeader}>
             <h2>Songs <span>{matches.length}</span></h2>
             <select aria-label="Filter by starting key" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -157,7 +204,7 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
               <button onClick={() => { setFilter(''); setQuery(''); }}>Show all songs</button>
             </div>
           )}
-        </aside>
+        </aside>}
         <article className={styles.sheet} style={{ '--rows': rows } as React.CSSProperties}>
           <header className={styles.heading}>
             <div>
@@ -179,9 +226,30 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
                 {bars.some(bar => bar.length > 1) && ' · Split boxes change halfway'}
               </p>
             </div>
-            <KeyPicker song={song} playKey={selection.key} onKey={key => select(song, key)} />
+            <div className={styles.actions}>
+              <button className={styles.lyricsToggle} aria-pressed={showLyrics}
+                onClick={() => select(song, selection.key, showLyrics ? 0 : 1)}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                  <path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15" />
+                  <path d="m5 9 4 1m-4 3 4 1m6-4 4-1m-4 5 4-1" />
+                </svg>
+                Lyrics
+              </button>
+              {showLyrics && lyrics && (
+                <VersePicker verse={verse} count={lyrics.verses.length}
+                  onVerse={value => select(song, selection.key, value)} />
+              )}
+              <KeyPicker song={song} playKey={selection.key} onKey={key => select(song, key)} />
+            </div>
           </header>
-          <ChordGrid song={song} playKey={selection.key} />
+          <div className={showLyrics && !lyrics ? styles.personalLayout : undefined}>
+            <div>
+              <ChordGrid song={song} playKey={selection.key} lines={lines} />
+              <ChartLegend song={song} />
+            </div>
+            {showLyrics && !lyrics && <PersonalLyrics />}
+          </div>
           <div className={styles.paging}>
             <button disabled={onlyMatch} onClick={() => turnPage(-1)} aria-label="Previous song">
               <span aria-hidden="true">←</span> Previous

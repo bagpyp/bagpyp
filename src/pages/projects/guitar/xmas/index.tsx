@@ -5,7 +5,7 @@ export default function XmasPage() {
 	return (
 		<Layout
 			title="Xmas Guitar Songbook | Bagpyp"
-			description="Christmas singalong chord charts for guitar. Pick a song by key and transpose it for your singers."
+			description="Christmas singalong chord charts and carol lyrics for guitar. Pick a song by key and transpose it for your singers."
 		>
 			<GuitarAppRoute section="xmas" boxFamily="pentatonic" />
 		</Layout>

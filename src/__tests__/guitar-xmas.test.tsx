@@ -5,6 +5,7 @@ import GuitarWorkbench from '@/components/GuitarWorkbench';
 import XmasSongbook from '@/components/XmasSongbook';
 import { getChordPitchClassesFromSymbol } from '@/lib/guitar/chord-symbols';
 import { keysForSong, readChart, transposeChord, XMAS_SONGS } from '@/lib/guitar/xmas';
+import { XMAS_LYRICS } from '@/lib/guitar/xmas-lyrics';
 
 jest.mock('@/components/NotesExplorer', () => () => null);
 
@@ -49,6 +50,19 @@ it('opens the photographed boards from a peer workbench tab, then restores a tra
   expect(cells[25]).toHaveTextContent('Am7');
 });
 
+it('explains marked bars after transposition and hides the legend on unmarked charts', () => {
+  render(<XmasSongbook />);
+  fireEvent.click(screen.getByLabelText('Transpose up one semitone'));
+  const legend = screen.getByRole('list', { name: 'Chart legend' });
+  const cells = screen.getAllByRole('cell');
+  expect(within(legend).getAllByRole('listitem')).toHaveLength(2);
+  expect(cells[12]).toHaveAccessibleDescription('Square Repeat from here');
+  expect(cells[26]).toHaveAccessibleDescription('Circle Let ring until the next chord');
+  expect(cells[0]).not.toHaveAccessibleDescription();
+  fireEvent.click(screen.getByLabelText('Next song'));
+  expect(screen.queryByRole('list', { name: 'Chart legend' })).not.toBeInTheDocument();
+});
+
 it('filters by starting key and title, pages through the results and clears an empty search', () => {
   render(<XmasSongbook />);
   const list = within(screen.getByRole('complementary', { name: 'Song index' }));
@@ -79,6 +93,67 @@ it('honors deep links, wraps semitones, handles incomplete rows and preserves sp
   rerender(<XmasSongbook routeUrl="/projects/guitar/xmas?song=we-three-kings&key=G" />);
   expect(screen.getByLabelText('Chart key')).toHaveValue('Em');
   expect(readChart('?song=missing&key=oops')).toEqual({ song: 'rockin-around', key: 'C' });
+});
+
+it.each(XMAS_SONGS.filter(song => song.id !== 'rockin-around'))('matches every verse and refrain to the rows of $title', song => {
+  const lyrics = XMAS_LYRICS[song.id]!;
+  const [verseRows, ...refrainRows] = song.sections.map(section => Math.ceil(section.bars.length / 4));
+  expect(lyrics.verses.length).toBeGreaterThanOrEqual(3);
+  for (const verse of lyrics.verses) {
+    expect(verse).toHaveLength(verseRows);
+    const sung = song.id === 'good-king-wenceslas' ? verse.slice(0, -1) : verse;
+    expect(sung.every(line => line.trim().length)).toBe(true);
+  }
+  expect(lyrics.refrain ?? []).toHaveLength(refrainRows.reduce((total, rows) => total + rows, 0));
+});
+
+it('follows a verse through key changes and shares it in the chart URL', () => {
+  const onNavigate = jest.fn();
+  render(<GuitarWorkbench initialSection="xmas" routeUrl="/projects/guitar/xmas?song=jingle-bells" onNavigate={onNavigate} />);
+  const lyrics = screen.getByRole('button', { name: 'Lyrics', pressed: false });
+  const chart = within(screen.getByRole('table'));
+  expect(chart.queryByText(/Dashing through the snow/)).not.toBeInTheDocument();
+  fireEvent.click(lyrics);
+  expect(lyrics).toHaveAttribute('aria-pressed', 'true');
+  expect(chart.getByText(/Dashing through the snow/)).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Previous verse'));
+  expect(screen.getByText('Verse 4 of 4')).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Next verse'));
+  fireEvent.click(screen.getByLabelText('Next verse'));
+  fireEvent.change(screen.getByLabelText('Chart key'), { target: { value: 'F#' } });
+  expect(chart.getByText(/Miss Fanny Bright/)).toBeVisible();
+  expect(chart.getAllByText(/Jingle all the way/)).toHaveLength(2);
+  const currentUrl = () => hrefForLocation(onNavigate.mock.calls[onNavigate.mock.calls.length - 1][0]);
+  expect(currentUrl()).toBe('/projects/guitar/xmas?song=jingle-bells&key=F%23&verse=2');
+  expect(readChart(currentUrl())).toEqual({ song: 'jingle-bells', key: 'F#', verse: '2' });
+  fireEvent.change(screen.getByLabelText('Choose song by key'), { target: { value: 'silent-night' } });
+  expect(screen.getByText('Verse 1 of 3')).toBeVisible();
+  expect(chart.getByText(/All is calm/)).toBeVisible();
+  fireEvent.click(lyrics);
+  expect(currentUrl()).toBe('/projects/guitar/xmas?song=silent-night&key=G');
+  expect(chart.queryByText(/All is calm/)).not.toBeInTheDocument();
+  expect(readChart('?song=silent-night&verse=4').verse).toBeUndefined();
+  expect(readChart('?song=silent-night&verse=1.5').verse).toBeUndefined();
+});
+
+it('links to the recorded song and keeps personal words in the browser only', () => {
+  const onChange = jest.fn();
+  const { unmount } = render(<XmasSongbook onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Lyrics' }));
+  expect(screen.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', 'https://music.apple.com/us/song/1442732095');
+  const input = screen.getByLabelText(/paste your copy/);
+  fireEvent.change(input, { target: { value: 'My first line\nMy second line' } });
+  fireEvent.click(screen.getByText('Save lyrics'));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledWith({ song: 'rockin-around', key: 'C', verse: '1' });
+  unmount();
+  render(<XmasSongbook routeUrl="?song=rockin-around&verse=1" />);
+  expect(screen.getByText(/My first line/).textContent).toBe('My first line\nMy second line');
+  fireEvent.click(screen.getByText('Edit lyrics'));
+  fireEvent.change(screen.getByLabelText(/paste your copy/), { target: { value: '' } });
+  fireEvent.click(screen.getByText('Remove lyrics'));
+  expect(screen.getByLabelText(/paste your copy/)).toHaveValue('');
+  expect(window.localStorage.getItem('guitar:xmas:rockin-around:lyrics')).toBeNull();
 });
 
 it.each(XMAS_SONGS)('keeps each chord in $title intact in all 12 keys', song => {

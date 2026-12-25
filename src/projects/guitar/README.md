@@ -31,7 +31,9 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 Open [Xmas](/projects/guitar/xmas) and choose a song by starting key or title. On smaller screens, tap the song title to open the index. Read left to right, one bar per box. A dashed line divides a bar into two equal parts. Repeat the chart for subsequent verses.
 
-Use **−** and **+** to move a semitone or choose a key directly. The URL keeps the song and playing key, for example [Silent Night in D](/projects/guitar/xmas?song=silent-night&key=D). Fullscreen gives the chart more space.
+Use **−** and **+** to move a semitone or choose a key directly. Fullscreen gives the chart more space. A square marks where to repeat from. A circle means to let the chord ring until the next change.
+
+Select **Lyrics** to see the words beside each row of chords or underneath on phones. Use the verse arrows to change verses and tap the title to switch songs. The URL keeps the key and verse, as in [Silent Night in D, verse 2](/projects/guitar/xmas?song=silent-night&key=D&verse=2). The [carol lyrics](lib/xmas-lyrics.ts) use traditional words and singalong adaptations. For **Rockin’ Around the Christmas Tree**, open the [Apple Music lyrics](https://music.apple.com/us/song/1442732095) or paste your own copy. Pasted words stay in this browser and are excluded from shared links.
 
 The opening chart transcribes the two supplied whiteboards for **Rockin’ Around the Christmas Tree** through the bridge. The other charts in [lib/xmas.ts](lib/xmas.ts) simplify the following public-domain scores for guitar. Starting keys, chord changes and bar groupings are adapted for group singing.
 

@@ -1,9 +1,12 @@
 import { getMajorKeyOptions, getPitchClass, getRelativeMinorKeyFromMajor } from './box-shapes';
 import { spellDegree } from './chord-symbols';
+import { XMAS_LYRICS } from './xmas-lyrics';
 
 export interface ChartSelection {
   song: string;
   key: string;
+  // One-based verse in lyrics view. Omit for the chord-only chart.
+  verse?: string;
 }
 
 export interface XmasSong {
@@ -159,7 +162,12 @@ export function readChart(url = ''): ChartSelection {
   const query = new URLSearchParams(url.split('?')[1]?.split('#')[0]);
   const song = XMAS_SONGS.find(item => item.id === query.get('song')) ?? XMAS_SONGS[0];
   const key = query.get('key') ?? '';
-  return { song: song.id, key: keysForSong(song).includes(key) ? key : song.key };
+  const selection: ChartSelection = { song: song.id, key: keysForSong(song).includes(key) ? key : song.key };
+  const verse = Number(query.get('verse'));
+  if (Number.isInteger(verse) && verse >= 1 && verse <= (XMAS_LYRICS[song.id]?.verses.length ?? 1)) {
+    selection.verse = String(verse);
+  }
+  return selection;
 }
 
 // Preserve both scale degree and chromatic alteration (including secondary dominants).

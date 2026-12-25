@@ -29,13 +29,13 @@ Interactive guitar learning app with realistic fretboard visualization, circle o
 
 ### Xmas songbook
 
-Open [Xmas](/projects/guitar/xmas) and choose a song by starting key or title. On smaller screens, tap the song title to open the index. Read left to right, one bar per box. A dashed line divides a bar into two equal parts. Repeat the chart for subsequent verses.
+Open [Xmas](/projects/guitar/xmas) to start **Jingle Bells** with lyrics and chords together. Tap the title to choose another song by starting key. Toggle **Lyrics** off for chords alone and the desktop search index. Chord-only links use `verse=0`. Read left to right, one bar per box. A dashed line divides a bar into two equal parts. Repeat the chart for subsequent verses.
 
 Use **−** and **+** to move a semitone or choose a key directly. Fullscreen gives the chart more space. A square marks where to repeat from. A circle means to let the chord ring until the next change.
 
 The Roman numeral below each chord shows its scale degree relative to the song’s key. Uppercase indicates major, lowercase indicates minor, and 7 marks a seventh chord. Degrees use the major scale as a reference, so G in E minor is ♭III, and D7 in C is II7. Changing keys leaves the numerals in place.
 
-For a shared screen, select **Lyrics** and enter fullscreen. On a laptop or TV, each verse and its refrain fill the display with large words beside four bars of chords per row. On phones the words sit below the chords. Use **←** and **→** or the verse buttons to turn verses, and tap the title to switch songs. The URL keeps the key and verse, as in [Silent Night in D, verse 2](/projects/guitar/xmas?song=silent-night&key=D&verse=2).
+For a shared screen, enter fullscreen. On a laptop or TV, each verse and its refrain fill the display with large words beside four bars of chords per row. On phones the words sit below the chords. Use **←** and **→** or the verse buttons to turn verses. The URL keeps the key and verse, as in [Silent Night in D, verse 2](/projects/guitar/xmas?song=silent-night&key=D&verse=2).
 
 For TV casting, zoom out until the browser has at least 1680 × 900 CSS pixels available, or use **All verses** on a laptop. The grid shows every verse and one shared chorus beside the guitar chart. The arrows highlight the current verse. Zooming back through the threshold restores that verse.
 

@@ -6,8 +6,8 @@ import { XMAS_LYRICS } from './xmas-lyrics';
 export interface ChartSelection {
   song: string;
   key: string;
-  // One-based verse in lyrics view. Omit for the chord-only chart.
-  verse?: string;
+  // One-based verse. Only an explicit zero requests the chord-only chart.
+  verse: string;
 }
 
 export interface XmasSong {
@@ -159,16 +159,20 @@ export function keysForSong(song: XmasSong) {
   return song.key.endsWith('m') ? minorKeys : majorKeys;
 }
 
+// Start the singalong on a song with built-in words, even in a fresh browser.
+const openingSong = XMAS_SONGS.find(song => XMAS_LYRICS[song.id])!;
+
 export function readChart(url = ''): ChartSelection {
   const query = new URLSearchParams(url.split('?')[1]?.split('#')[0]);
-  const song = XMAS_SONGS.find(item => item.id === query.get('song')) ?? XMAS_SONGS[0];
+  const song = XMAS_SONGS.find(item => item.id === query.get('song')) ?? openingSong;
   const key = query.get('key') ?? '';
-  const selection: ChartSelection = { song: song.id, key: keysForSong(song).includes(key) ? key : song.key };
-  const verse = Number(query.get('verse'));
-  if (Number.isInteger(verse) && verse >= 1 && verse <= (XMAS_LYRICS[song.id]?.verses.length ?? 1)) {
-    selection.verse = String(verse);
-  }
-  return selection;
+  const verse = query.get('verse');
+  const count = XMAS_LYRICS[song.id]?.verses.length ?? 1;
+  return {
+    song: song.id,
+    key: keysForSong(song).includes(key) ? key : song.key,
+    verse: verse && /^(0|[1-9]\d*)$/.test(verse) && Number(verse) <= count ? verse : '1',
+  };
 }
 
 function chartChord(chord: string, key: string) {

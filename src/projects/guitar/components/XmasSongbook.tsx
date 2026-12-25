@@ -148,7 +148,7 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
   const matches = XMAS_SONGS.filter(item => (!filter || item.key === filter)
     && normalize(item.title).includes(normalize(query)));
   const song = XMAS_SONGS.find(item => item.id === selection.song)!;
-  const verse = Number(selection.verse ?? 0);
+  const verse = Number(selection.verse);
   const showLyrics = verse > 0;
   const lyrics = XMAS_LYRICS[song.id];
   const layout = useLyricsLayout();
@@ -160,8 +160,7 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
   const rows = song.sections.reduce((count, section) => count + Math.ceil(section.bars.length / 4), 0);
 
   function select(item: XmasSong, key = item.key, nextVerse = item === song ? verse : (showLyrics ? 1 : 0)) {
-    const next: ChartSelection = { song: item.id, key };
-    if (nextVerse) next.verse = String(nextVerse);
+    const next: ChartSelection = { song: item.id, key, verse: String(nextVerse) };
     setSelection(next);
     onChange?.(next);
   }

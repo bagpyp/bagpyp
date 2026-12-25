@@ -59,9 +59,12 @@ export default function PersonalLyrics({ layout }: { layout: ReturnType<typeof u
   return (
     <section className={styles.personal} aria-label="Song lyrics">
       <div className={styles.personalHeader}>
-        {editing && <a href={lyricsPage} rel="noopener noreferrer" target="_blank">
-          Lyrics on Apple Music <span aria-hidden="true">↗</span>
-        </a>}
+        {editing && <>
+          <strong>{saved ? 'Edit lyrics' : 'Lyrics aren’t included for this song'}</strong>
+          <a href={lyricsPage} rel="noopener noreferrer" target="_blank">
+            Lyrics on Apple Music <span aria-hidden="true">↗</span>
+          </a>
+        </>}
         {!editing && pages.length > 1 && (
           <>
             <SongPagePicker label="Page" page={page} count={pages.length} onChange={setPage} />
@@ -72,7 +75,7 @@ export default function PersonalLyrics({ layout }: { layout: ReturnType<typeof u
       </div>
       {editing ? (
         <form onSubmit={save}>
-          <label htmlFor="personal-lyrics">Or paste your copy to show the words beside the chords, up to 12 lines per page.</label>
+          <label htmlFor="personal-lyrics">For a shared screen, paste your copy here to show the words beside the chords.</label>
           <textarea id="personal-lyrics" value={draft} onChange={event => setDraft(event.target.value)}
             placeholder="Paste lyrics…" spellCheck={false} />
           <div className={styles.personalActions}>

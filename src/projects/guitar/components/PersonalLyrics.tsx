@@ -1,11 +1,25 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import SongPagePicker from './SongPagePicker';
 import styles from './XmasSongbook.module.css';
 
 // The photographed chart has no words. Keep readers’ copies out of chart URLs and requests.
 const storageKey = 'guitar:xmas:rockin-around:lyrics';
 const lyricsPage = 'https://music.apple.com/us/song/1442732095';
+
+// Keep the chord sheet in view while turning through long copies of the words.
+function lyricPages(text: string) {
+  const pages: string[] = [];
+  // Treat a pasted paragraph like sung lines without changing the saved copy.
+  const lines = text.split(/\r?\n/).flatMap(line =>
+    line.trim().match(/\S.{0,55}(?=\s|$)|\S+/g) ?? ['']);
+  for (let i = 0; i < lines.length; i += 12) {
+    const page = lines.slice(i, i + 12).join('\n').trim();
+    if (page) pages.push(page);
+  }
+  return pages;
+}
 
 function readLyrics() {
   try {
@@ -20,6 +34,9 @@ export default function PersonalLyrics() {
   const [editing, setEditing] = useState(!saved);
   const [draft, setDraft] = useState(saved);
   const [message, setMessage] = useState('');
+  const [page, setPage] = useState(1);
+  const pages = useMemo(() => lyricPages(saved), [saved]);
+  const words = pages[page - 1] ?? '';
 
   function save(event: React.FormEvent) {
     event.preventDefault();
@@ -33,6 +50,7 @@ export default function PersonalLyrics() {
         : 'Could not clear browser storage.');
     }
     setSaved(text);
+    setPage(1);
     setEditing(!text);
     setDraft(text);
   }
@@ -40,14 +58,17 @@ export default function PersonalLyrics() {
   return (
     <section className={styles.personal} aria-label="Song lyrics">
       <div className={styles.personalHeader}>
-        <a href={lyricsPage} rel="noopener noreferrer" target="_blank">
+        {editing && <a href={lyricsPage} rel="noopener noreferrer" target="_blank">
           Lyrics on Apple Music <span aria-hidden="true">↗</span>
-        </a>
+        </a>}
+        {!editing && pages.length > 1 && (
+          <SongPagePicker label="Page" page={page} count={pages.length} onChange={setPage} />
+        )}
         {!editing && <button onClick={() => setEditing(true)}>Edit lyrics</button>}
       </div>
       {editing ? (
         <form onSubmit={save}>
-          <label htmlFor="personal-lyrics">Or paste your copy to sing along here.</label>
+          <label htmlFor="personal-lyrics">Or paste your copy to show the words beside the chords, up to 12 lines per page.</label>
           <textarea id="personal-lyrics" value={draft} onChange={event => setDraft(event.target.value)}
             placeholder="Paste lyrics…" spellCheck={false} />
           <div className={styles.personalActions}>
@@ -57,7 +78,10 @@ export default function PersonalLyrics() {
           </div>
         </form>
       ) : (
-        <p className={styles.personalWords} tabIndex={0}>{saved}</p>
+        <p className={styles.personalWords} tabIndex={0} aria-live="polite" key={page}
+          style={{ '--letters': Math.max(...words.split('\n').map(line => line.length)) } as React.CSSProperties}>
+          {words}
+        </p>
       )}
       {message && <p role="status">{message}</p>}
     </section>

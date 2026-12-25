@@ -164,7 +164,7 @@ export default function GuitarWorkbench({
 
   return (
     <div className={`w-full min-h-screen bg-slate-950 ${section === 'boxes' ? '' : 'overflow-x-clip'}`}>
-      <div className="sticky top-16 [.fullscreen-active_&]:top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800">
+      <div className={`sticky top-16 [.fullscreen-active_&]:top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800 ${section === 'xmas' ? xmasStyles.toolbar : ''}`}>
         <div className="max-w-[1760px] mx-auto px-1 py-3 sm:px-4 xl:px-6">
           <div className={`flex items-center justify-center gap-1 sm:gap-2 flex-wrap ${section === 'xmas' ? xmasStyles.tabs : ''}`}>
             {SECTIONS.map(([id, label]) => (

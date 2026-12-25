@@ -5,6 +5,7 @@ import { displayNote } from '../lib/modal-boxes';
 import { keysForSong, readChart, transposeChord, XMAS_SONGS, type ChartSelection, type XmasSong } from '../lib/xmas';
 import { XMAS_LYRICS } from '../lib/xmas-lyrics';
 import PersonalLyrics from './PersonalLyrics';
+import SongPagePicker from './SongPagePicker';
 import styles from './XmasSongbook.module.css';
 
 const startingKeys = [...new Set(XMAS_SONGS.map(song => song.key))];
@@ -32,7 +33,9 @@ function ChordGrid({ song, playKey, lines }: { song: XmasSong; playKey: string; 
   let barNumber = 0;
   let lineNumber = 0;
   return (
-    <table className={styles.grid} data-lyrics={lines ? true : undefined} aria-label={song.title + ' in ' + displayNote(playKey)}>
+    <table className={styles.grid} data-lyrics={lines ? true : undefined}
+      style={lines ? { '--letters': Math.max(...lines.join('\n').split('\n').map(line => line.length)) } as React.CSSProperties : undefined}
+      aria-label={song.title + ' in ' + displayNote(playKey)}>
       <colgroup>
         <col className={styles.sectionColumn} />
         <col span={4} />
@@ -69,20 +72,6 @@ function ChordGrid({ song, playKey, lines }: { song: XmasSong; playKey: string; 
         );
       })}
     </table>
-  );
-}
-
-function VersePicker({ verse, count, onVerse }: {
-  verse: number;
-  count: number;
-  onVerse: (verse: number) => void;
-}) {
-  return (
-    <div className={styles.versePicker}>
-      <button aria-label="Previous verse" onClick={() => onVerse(verse === 1 ? count : verse - 1)}>‹</button>
-      <span aria-live="polite">Verse {verse} of {count}</span>
-      <button aria-label="Next verse" onClick={() => onVerse(verse === count ? 1 : verse + 1)}>›</button>
-    </div>
   );
 }
 
@@ -237,14 +226,14 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
                 Lyrics
               </button>
               {showLyrics && lyrics && (
-                <VersePicker verse={verse} count={lyrics.verses.length}
-                  onVerse={value => select(song, selection.key, value)} />
+                <SongPagePicker label="Verse" page={verse} count={lyrics.verses.length}
+                  onChange={value => select(song, selection.key, value)} />
               )}
               <KeyPicker song={song} playKey={selection.key} onKey={key => select(song, key)} />
             </div>
           </header>
-          <div className={showLyrics && !lyrics ? styles.personalLayout : undefined}>
-            <div>
+          <div className={showLyrics && !lyrics ? styles.personalLayout : styles.chartArea}>
+            <div className={styles.chart}>
               <ChordGrid song={song} playKey={selection.key} lines={lines} />
               <ChartLegend song={song} />
             </div>
@@ -252,13 +241,13 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
           </div>
           <div className={styles.paging}>
             <button disabled={onlyMatch} onClick={() => turnPage(-1)} aria-label="Previous song">
-              <span aria-hidden="true">←</span> Previous
+              {showLyrics ? 'Previous song' : <><span aria-hidden="true">←</span> Previous</>}
             </button>
             {selection.key !== song.key
               ? <button onClick={() => select(song)}>Reset to {displayNote(song.key)}</button>
               : <span className={styles.holly} aria-hidden="true" />}
             <button disabled={onlyMatch} onClick={() => turnPage(1)} aria-label="Next song">
-              Next <span aria-hidden="true">→</span>
+              {showLyrics ? 'Next song' : <>Next <span aria-hidden="true">→</span></>}
             </button>
           </div>
         </article>

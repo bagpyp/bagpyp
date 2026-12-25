@@ -136,6 +136,42 @@ it('follows a verse through key changes and shares it in the chart URL', () => {
   expect(readChart('?song=silent-night&verse=1.5').verse).toBeUndefined();
 });
 
+it('turns verses with the arrow keys without changing songs or intercepting the key selector', () => {
+  const onChange = jest.fn();
+  render(<XmasSongbook routeUrl="?song=silent-night&key=D&verse=1" onChange={onChange} />);
+  fireEvent.keyDown(screen.getByLabelText('Chart key'), { key: 'ArrowRight' });
+  fireEvent.keyDown(window, { key: 'ArrowLeft', altKey: true });
+  fireEvent.keyDown(window, { key: 'ArrowRight', repeat: true });
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: 'ArrowLeft' });
+  expect(screen.getByText('Verse 3 of 3')).toBeVisible();
+  expect(screen.getByRole('table')).toHaveAccessibleName('Silent Night in D');
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(screen.getByText('Verse 1 of 3')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Lyrics' }));
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(onChange).toHaveBeenCalledTimes(3);
+});
+
+it('keeps the chart visible while paging through a long personal copy', () => {
+  render(<XmasSongbook routeUrl="?song=rockin-around&key=G&verse=1" />);
+  const chart = screen.getByRole('table');
+  const copy = Array.from({ length: 15 }, (_, i) => `Line number ${i + 1}.`).join('\n');
+  fireEvent.change(screen.getByLabelText(/paste your copy/), { target: { value: copy } });
+  fireEvent.click(screen.getByText('Save lyrics'));
+  expect(screen.getByText('Page 1 of 2')).toBeVisible();
+  expect(screen.queryByText(/Line number 13/)).not.toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(screen.getByText(/Line number 13/)).toBeVisible();
+  expect(screen.getByRole('table')).toBe(chart);
+  expect(screen.getByLabelText('Chart key')).toHaveValue('G');
+  fireEvent.click(screen.getByLabelText('Previous page'));
+  expect(screen.getByText(/Line number 12/)).toBeVisible();
+  fireEvent.click(screen.getByText('Edit lyrics'));
+  expect(screen.getByLabelText(/paste your copy/)).toHaveValue(copy);
+  window.localStorage.removeItem('guitar:xmas:rockin-around:lyrics');
+});
+
 it('links to the recorded song and keeps personal words in the browser only', () => {
   const onChange = jest.fn();
   const { unmount } = render(<XmasSongbook onChange={onChange} />);

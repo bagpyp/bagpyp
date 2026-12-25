@@ -33,7 +33,9 @@ Open [Xmas](/projects/guitar/xmas) and choose a song by starting key or title. O
 
 Use **−** and **+** to move a semitone or choose a key directly. Fullscreen gives the chart more space. A square marks where to repeat from. A circle means to let the chord ring until the next change.
 
-Select **Lyrics** to see the words beside each row of chords or underneath on phones. Use the verse arrows to change verses and tap the title to switch songs. The URL keeps the key and verse, as in [Silent Night in D, verse 2](/projects/guitar/xmas?song=silent-night&key=D&verse=2). The [carol lyrics](lib/xmas-lyrics.ts) use traditional words and singalong adaptations. For **Rockin’ Around the Christmas Tree**, open the [Apple Music lyrics](https://music.apple.com/us/song/1442732095) or paste your own copy. Pasted words stay in this browser and are excluded from shared links.
+For a shared screen, select **Lyrics** and enter fullscreen. On a laptop or TV, each verse and its refrain fill the display with large words beside four bars of chords per row. On phones the words sit below the chords. Use **←** and **→** or the verse buttons to turn verses, and tap the title to switch songs. The URL keeps the key and verse, as in [Silent Night in D, verse 2](/projects/guitar/xmas?song=silent-night&key=D&verse=2).
+
+The [carol lyrics](lib/xmas-lyrics.ts) use traditional words and singalong adaptations. For **Rockin’ Around the Christmas Tree**, open the [Apple Music lyrics](https://music.apple.com/us/song/1442732095) or paste your own copy to display up to 12 lines at a time beside the chart. The same arrows turn pages. Pasted words stay in this browser and are excluded from shared links.
 
 The opening chart transcribes the two supplied whiteboards for **Rockin’ Around the Christmas Tree** through the bridge. The other charts in [lib/xmas.ts](lib/xmas.ts) simplify the following public-domain scores for guitar. Starting keys, chord changes and bar groupings are adapted for group singing.
 

@@ -33,6 +33,8 @@ Open [Xmas](/projects/guitar/xmas) and choose a song by starting key or title. O
 
 Use **−** and **+** to move a semitone or choose a key directly. Fullscreen gives the chart more space. A square marks where to repeat from. A circle means to let the chord ring until the next change.
 
+The Roman numeral below each chord shows its scale degree relative to the song’s key. Uppercase indicates major, lowercase indicates minor, and 7 marks a seventh chord. Degrees use the major scale as a reference, so G in E minor is ♭III, and D7 in C is II7. Changing keys leaves the numerals in place.
+
 For a shared screen, select **Lyrics** and enter fullscreen. On a laptop or TV, each verse and its refrain fill the display with large words beside four bars of chords per row. On phones the words sit below the chords. Use **←** and **→** or the verse buttons to turn verses, and tap the title to switch songs. The URL keeps the key and verse, as in [Silent Night in D, verse 2](/projects/guitar/xmas?song=silent-night&key=D&verse=2).
 
 For TV casting, zoom out until the browser has at least 1680 × 900 CSS pixels available, or use **All verses** on a laptop. The grid shows every verse and one shared chorus beside the guitar chart. The arrows highlight the current verse. Zooming back through the threshold restores that verse.

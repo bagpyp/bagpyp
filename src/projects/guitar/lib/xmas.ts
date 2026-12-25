@@ -1,5 +1,6 @@
 import { getMajorKeyOptions, getPitchClass, getRelativeMinorKeyFromMajor } from './box-shapes';
 import { spellDegree } from './chord-symbols';
+import { getRomanNumeralLabelFromSemitones } from './target-tones';
 import { XMAS_LYRICS } from './xmas-lyrics';
 
 export interface ChartSelection {
@@ -170,11 +171,24 @@ export function readChart(url = ''): ChartSelection {
   return selection;
 }
 
+function chartChord(chord: string, key: string) {
+  const [, root, suffix] = /^([A-G][b#]{0,2})(.*)$/.exec(chord)!;
+  const interval = getPitchClass(root) - getPitchClass(key.replace(/m$/, ''));
+  return { root, suffix, interval };
+}
+
+// Use the same major-scale reference as the rest of the workbench, even in minor keys.
+export function romanForChord(chord: string, key: string): string {
+  const { interval, suffix } = chartChord(chord, key);
+  const degree = getRomanNumeralLabelFromSemitones(interval);
+  const minor = suffix === 'm' || suffix === 'm7';
+  return minor ? degree.toLowerCase() + suffix.slice(1) : degree + suffix;
+}
+
 // Preserve both scale degree and chromatic alteration (including secondary dominants).
 export function transposeChord(chord: string, from: string, to: string): string {
-  const [, root, suffix] = /^([A-G][b#]?)(.*)$/.exec(chord)!;
+  const { root, suffix, interval } = chartChord(chord, from);
   const letters = 'CDEFGAB';
   const degree = (letters.indexOf(root[0]) - letters.indexOf(from[0]) + 7) % 7 + 1;
-  const interval = getPitchClass(root) - getPitchClass(from.replace(/m$/, ''));
   return spellDegree(to.replace(/m$/, ''), degree, interval) + suffix;
 }

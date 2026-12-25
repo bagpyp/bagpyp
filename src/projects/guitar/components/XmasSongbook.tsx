@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { displayNote } from '../lib/modal-boxes';
-import { keysForSong, readChart, transposeChord, XMAS_SONGS, type ChartSelection, type XmasSong } from '../lib/xmas';
+import { keysForSong, readChart, romanForChord, transposeChord, XMAS_SONGS, type ChartSelection, type XmasSong } from '../lib/xmas';
 import { XMAS_LYRICS } from '../lib/xmas-lyrics';
 import PersonalLyrics from './PersonalLyrics';
 import SongPagePicker from './SongPagePicker';
@@ -57,7 +57,10 @@ function ChordGrid({ song, playKey, lines }: { song: XmasSong; playKey: string; 
                       <span className={styles.number}>{number}</span>
                       <div className={styles.chords} data-mark={mark}>
                         {chords.map(chord => (
-                          <span key={chord}>{displayNote(transposeChord(chord, song.key, playKey))}</span>
+                          <span key={chord}>
+                            <b>{displayNote(transposeChord(chord, song.key, playKey))}</b>
+                            <small>{displayNote(romanForChord(chord, song.key))}</small>
+                          </span>
                         ))}
                       </div>
                     </td>

@@ -4,7 +4,7 @@ import { hrefForLocation } from '@/components/GuitarAppRoute';
 import GuitarWorkbench from '@/components/GuitarWorkbench';
 import XmasSongbook from '@/components/XmasSongbook';
 import { getChordPitchClassesFromSymbol } from '@/lib/guitar/chord-symbols';
-import { keysForSong, readChart, transposeChord, XMAS_SONGS } from '@/lib/guitar/xmas';
+import { keysForSong, readChart, romanForChord, transposeChord, XMAS_SONGS } from '@/lib/guitar/xmas';
 import { XMAS_LYRICS } from '@/lib/guitar/xmas-lyrics';
 
 jest.mock('@/components/NotesExplorer', () => () => null);
@@ -31,7 +31,7 @@ it('opens the photographed boards from a peer workbench tab, then restores a tra
 
   const table = screen.getByRole('table', { name: /Rockin’ Around the Christmas Tree in C/ });
   const cells = within(table).getAllByRole('cell');
-  expect(cells.map(cell => cell.lastElementChild!.textContent)).toEqual([
+  expect(cells.map(cell => cell.querySelector('b')!.textContent)).toEqual([
     'C', 'Am', 'Dm', 'G',
     'C', 'C', 'G7', 'G7', 'G7', 'G7', 'G7', 'C',
     'C', 'C', 'G7', 'G7', 'G7', 'G7', 'G7', 'C',
@@ -39,6 +39,10 @@ it('opens the photographed boards from a peer workbench tab, then restores a tra
   ]);
   expect(cells[12].querySelector('[data-mark="box"]')).toHaveTextContent('C');
   expect(cells[26].querySelector('[data-mark="circle"]')).toHaveTextContent('D7');
+  const numerals = () => cells.map(cell => cell.querySelector('small')!.textContent);
+  const originalNumerals = numerals();
+  expect(originalNumerals.slice(0, 4)).toEqual(['I', 'vi', 'ii', 'V']);
+  expect(originalNumerals.slice(-8)).toEqual(['IV', 'IV', 'iii', 'iii', 'vi', 'vi7', 'II7', 'V7']);
 
   fireEvent.change(screen.getByLabelText('Chart key'), { target: { value: 'F#' } });
   const href = hrefForLocation(onNavigate.mock.calls[1][0]);
@@ -46,8 +50,25 @@ it('opens the photographed boards from a peer workbench tab, then restores a tra
   expect(readChart(href)).toEqual({ song: 'rockin-around', key: 'F#' });
   expect(cells[25]).toHaveTextContent('D♯m7');
   expect(cells[26].querySelector('[data-mark="circle"]')).toHaveTextContent('G♯7');
+  expect(numerals()).toEqual(originalNumerals);
   fireEvent.click(screen.getByRole('button', { name: 'Reset to C' }));
   expect(cells[25]).toHaveTextContent('Am7');
+});
+
+it('pairs each split chord with its degree in both lyrics layouts and keeps the song tonic in minor', () => {
+  render(<XmasSongbook routeUrl="?song=we-three-kings&key=C%23m&verse=1" />);
+  const check = () => {
+    const table = screen.getByRole('table');
+    const degrees = Array.from(table.querySelectorAll('td div span'), element => [
+      element.querySelector('b')!.textContent, element.querySelector('small')!.textContent,
+    ]);
+    expect(degrees.slice(0, 3)).toEqual([['C♯m', 'i'], ['G♯7', 'V7'], ['C♯m', 'i']]);
+    expect(degrees).toContainEqual(['E', '♭III']);
+    expect(degrees).toContainEqual(['B7', '♭VII7']);
+  };
+  check();
+  fireEvent.click(screen.getByRole('button', { name: 'All verses' }));
+  check();
 });
 
 it('explains marked bars after transposition and hides the legend on unmarked charts', () => {
@@ -226,7 +247,9 @@ it.each(XMAS_SONGS)('keeps each chord in $title intact in all 12 keys', song => 
     expect(transposeChord(symbol, song.key, song.key)).toBe(symbol);
     keys.forEach((key, i) => {
       const offset = i - keys.indexOf(song.key);
-      const pitches = getChordPitchClassesFromSymbol(transposeChord(symbol, song.key, key));
+      const transposed = transposeChord(symbol, song.key, key);
+      const pitches = getChordPitchClassesFromSymbol(transposed);
+      expect(romanForChord(transposed, key)).toBe(romanForChord(symbol, song.key));
       expect(pitches).toEqual(original.map(p => (p + offset + 12) % 12));
     });
   }

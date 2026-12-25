@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import SongPagePicker from './SongPagePicker';
+import SongLyricsGrid, { LyricsGridToggle, type useLyricsLayout } from './SongLyricsGrid';
 import styles from './XmasSongbook.module.css';
 
 // The photographed chart has no words. Keep readers’ copies out of chart URLs and requests.
@@ -29,7 +30,7 @@ function readLyrics() {
   }
 }
 
-export default function PersonalLyrics() {
+export default function PersonalLyrics({ layout }: { layout: ReturnType<typeof useLyricsLayout> }) {
   const [saved, setSaved] = useState(readLyrics);
   const [editing, setEditing] = useState(!saved);
   const [draft, setDraft] = useState(saved);
@@ -62,7 +63,10 @@ export default function PersonalLyrics() {
           Lyrics on Apple Music <span aria-hidden="true">↗</span>
         </a>}
         {!editing && pages.length > 1 && (
-          <SongPagePicker label="Page" page={page} count={pages.length} onChange={setPage} />
+          <>
+            <SongPagePicker label="Page" page={page} count={pages.length} onChange={setPage} />
+            <LyricsGridToggle layout={layout} label="All pages" />
+          </>
         )}
         {!editing && <button onClick={() => setEditing(true)}>Edit lyrics</button>}
       </div>
@@ -77,6 +81,8 @@ export default function PersonalLyrics() {
             <span>Only in this browser</span>
           </div>
         </form>
+      ) : layout.all && pages.length > 1 ? (
+        <SongLyricsGrid label="Page" parts={pages} current={page} />
       ) : (
         <p className={styles.personalWords} tabIndex={0} aria-live="polite" key={page}
           style={{ '--letters': Math.max(...words.split('\n').map(line => line.length)) } as React.CSSProperties}>

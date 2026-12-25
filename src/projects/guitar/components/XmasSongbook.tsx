@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { displayNote } from '../lib/modal-boxes';
 import { keysForSong, readChart, transposeChord, XMAS_SONGS, type ChartSelection, type XmasSong } from '../lib/xmas';
 import { XMAS_LYRICS } from '../lib/xmas-lyrics';
 import PersonalLyrics from './PersonalLyrics';
 import SongPagePicker from './SongPagePicker';
+import SongLyricsGrid, { LyricsGridToggle, useLyricsLayout } from './SongLyricsGrid';
 import styles from './XmasSongbook.module.css';
 
 const startingKeys = [...new Set(XMAS_SONGS.map(song => song.key))];
@@ -147,7 +148,9 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
   const verse = Number(selection.verse ?? 0);
   const showLyrics = verse > 0;
   const lyrics = XMAS_LYRICS[song.id];
-  const lines = showLyrics && lyrics ? [...lyrics.verses[verse - 1], ...(lyrics.refrain ?? [])] : undefined;
+  const layout = useLyricsLayout();
+  const verses = useMemo(() => lyrics?.verses.map(part => part.join('\n').trim()), [lyrics]);
+  const lines = showLyrics && lyrics && !layout.all ? [...lyrics.verses[verse - 1], ...(lyrics.refrain ?? [])] : undefined;
   const pages = showLyrics || !matches.length ? XMAS_SONGS : matches;
   const onlyMatch = pages.length === 1 && pages[0] === song;
   const bars = song.sections.flatMap(section => section.bars);
@@ -226,18 +229,24 @@ export default function XmasSongbook({ routeUrl, onChange }: SongbookProps) {
                 Lyrics
               </button>
               {showLyrics && lyrics && (
-                <SongPagePicker label="Verse" page={verse} count={lyrics.verses.length}
-                  onChange={value => select(song, selection.key, value)} />
+                <>
+                  <SongPagePicker label="Verse" page={verse} count={lyrics.verses.length}
+                    onChange={value => select(song, selection.key, value)} />
+                  <LyricsGridToggle layout={layout} label="All verses" />
+                </>
               )}
               <KeyPicker song={song} playKey={selection.key} onKey={key => select(song, key)} />
             </div>
           </header>
-          <div className={showLyrics && !lyrics ? styles.personalLayout : styles.chartArea}>
+          <div className={showLyrics && !lines ? styles.sideBySide : styles.chartArea}>
             <div className={styles.chart}>
               <ChordGrid song={song} playKey={selection.key} lines={lines} />
               <ChartLegend song={song} />
             </div>
-            {showLyrics && !lyrics && <PersonalLyrics />}
+            {showLyrics && layout.all && verses && (
+              <SongLyricsGrid label="Verse" parts={verses} current={verse} refrain={lyrics?.refrain?.join('\n')} />
+            )}
+            {showLyrics && !lyrics && <PersonalLyrics layout={layout} />}
           </div>
           <div className={styles.paging}>
             <button disabled={onlyMatch} onClick={() => turnPage(-1)} aria-label="Previous song">

@@ -136,6 +136,23 @@ it('follows a verse through key changes and shares it in the chart URL', () => {
   expect(readChart('?song=silent-night&verse=1.5').verse).toBeUndefined();
 });
 
+it('shows all verses with one chorus beside one chart and returns to the highlighted verse', () => {
+  render(<XmasSongbook routeUrl="?song=jingle-bells&key=D&verse=2" />);
+  const toggle = screen.getByRole('button', { name: 'All verses' });
+  fireEvent.click(toggle);
+  const grid = within(screen.getByRole('region', { name: 'Full lyrics' }));
+  expect(grid.getAllByRole('heading', { name: /^Verse/ })).toHaveLength(4);
+  expect(grid.getAllByRole('heading', { name: /after each verse/ })).toHaveLength(1);
+  expect(screen.getAllByRole('table')).toHaveLength(1);
+  expect(screen.getByRole('table')).toHaveAccessibleName('Jingle Bells in D');
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(grid.getByText('Verse 3').parentElement).toHaveAttribute('aria-current', 'true');
+  fireEvent.click(toggle);
+  expect(screen.queryByRole('region', { name: 'Full lyrics' })).not.toBeInTheDocument();
+  expect(screen.getByText('Verse 3 of 4')).toBeVisible();
+  expect(screen.getByLabelText('Chart key')).toHaveValue('D');
+});
+
 it('turns verses with the arrow keys without changing songs or intercepting the key selector', () => {
   const onChange = jest.fn();
   render(<XmasSongbook routeUrl="?song=silent-night&key=D&verse=1" onChange={onChange} />);
@@ -161,6 +178,11 @@ it('keeps the chart visible while paging through a long personal copy', () => {
   fireEvent.click(screen.getByText('Save lyrics'));
   expect(screen.getByText('Page 1 of 2')).toBeVisible();
   expect(screen.queryByText(/Line number 13/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'All pages' }));
+  const grid = screen.getByRole('region', { name: 'Full lyrics' });
+  expect(grid).toHaveTextContent('Line number 1.');
+  expect(grid).toHaveTextContent('Line number 15.');
+  fireEvent.click(screen.getByRole('button', { name: 'All pages' }));
   fireEvent.keyDown(window, { key: 'ArrowRight' });
   expect(screen.getByText(/Line number 13/)).toBeVisible();
   expect(screen.getByRole('table')).toBe(chart);
